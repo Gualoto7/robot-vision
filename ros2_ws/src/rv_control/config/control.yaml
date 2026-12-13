@@ -1,0 +1,38 @@
+# Generado por herramientas/generar_yaml.py a partir del código.
+# Los decimales deben llevar punto (p. ej. 90.0): ROS 2 rechaza un entero en un parámetro float.
+decision:
+  ros__parameters:
+    fsm:
+      d_inicio_m: 0.7
+      d_max_valida_m: 1.5
+      n_confirmacion: 3
+      n_sin_obstaculo: 4
+      semiancho_pista_m: 0.3
+      semiancho_robot_m: 0.09
+      semiancho_obst_m: 0.05
+      largo_obst_m: 0.1
+      largo_robot_m: 0.2
+      margen_lateral_m: 0.05
+      margen_paso_m: 0.12
+      v_nominal: 0.18
+      v_rebase: 0.12
+      v_busqueda: 0.05
+      w_busqueda: 0.6
+      tasa_offset: 0.3
+      tol_retorno_m: 0.03
+      n_retorno: 5
+      n_pista_perdida: 6
+      n_pista_recuperada: 2
+control:
+  ros__parameters:
+    timeout_s: 0.5
+    habilitado: true
+    pid:
+      kp: 2.2
+      ki: 0.1
+      kd: 0.12
+      w_max: 1.5
+      tau_d: 0.1
+      integral_max: 0.5
+      k_reduccion: 0.5
+      v_min: 0.04

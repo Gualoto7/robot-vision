@@ -1,0 +1,56 @@
+# Generado por herramientas/generar_yaml.py a partir del código.
+# Los decimales deben llevar punto (p. ej. 90.0): ROS 2 rechaza un entero en un parámetro float.
+# La sección camara.* DEBE coincidir con la cámara del URDF (rv_description).
+percepcion:
+  ros__parameters:
+    topico_imagen: "/camera/image_raw"
+    publicar_depuracion: true
+    dilatacion_obstaculo_px: 7
+    prueba:
+      ruido_sigma: 0.0
+      ganancia: 1.0
+    camara:
+      ancho_px: 320
+      alto_px: 240
+      hfov_deg: 90.0
+      altura_m: 0.25
+      inclinacion_deg: 25.0
+      adelanto_m: 0.08
+    pista:
+      metodo: "adaptativo"
+      umbral_fijo: 180
+      umbral_minimo: 25
+      blur_k: 5
+      tophat_k: 41
+      clahe_clip: 2.0
+      adapt_bloque: 31
+      adapt_c: -12
+      apertura_k: 3
+      n_filas: 14
+      x_lejos_m: 0.85
+      ancho_pista_m: 0.6
+      ancho_linea_m: 0.03
+      tol_ancho: 0.25
+      ancho_linea_max_m: 0.09
+      salto_max_m: 0.22
+      min_puntos: 4
+      min_puntos_linea: 3
+      x_anticipacion_m: 0.45
+      residuo_max_m: 0.05
+      grado_max: 2
+    obstaculo:
+      metodo: "hsv"
+      h_bajo_1: 0
+      h_alto_1: 10
+      h_bajo_2: 170
+      h_alto_2: 180
+      s_min: 100
+      v_min: 20
+      ratio_k: 1.6
+      r_min: 30
+      gris_bajo: 50
+      gris_alto: 110
+      area_min_px: 40
+      blur_k: 5
+      apertura_k: 3
+      cierre_k: 5

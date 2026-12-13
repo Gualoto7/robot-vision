@@ -1,0 +1,493 @@
+\documentclass[conference,10pt]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,fit}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{array}
+\usepackage{pdflscape}
+
+% Texto pendiente que el equipo DEBE completar antes de entregar (aparece en rojo).
+\newcommand{\pendiente}[1]{\textcolor{red}{\textbf{[PENDIENTE: #1]}}}
+\renewcommand{\thesection}{\arabic{section}}
+\renewcommand{\thesubsection}{\thesection.\arabic{subsection}}
+\renewcommand{\thesubsectiondis}{\thesection.\arabic{subsection}}
+\setlength{\tabcolsep}{3pt}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+
+\title{Robot-Vision: diseño y validación en simulación de un vehículo autónomo guiado únicamente por cámara}
+
+\author{
+\IEEEauthorblockN{Pedro Gualoto, Jonathan Macas y Nivaldo Cantos}
+\IEEEauthorblockA{Carrera de Computación, Universidad Politécnica Salesiana, Guayaquil, Ecuador\\
+Visión por Computador (E-CT-ICO-153) · Hito 3, Parte 1 · \pendiente{correos institucionales}}
+}
+
+\maketitle
+
+\begin{abstract}
+Se presenta el análisis, el diseño y la validación en simulación de un vehículo diferencial que recorre una pista negra delimitada por líneas blancas, detecta un obstáculo estático, lo rebasa sin salir de la pista y se reincorpora, usando la cámara como único sensor de navegación. La solución se implementa en ROS~2 Humble con tres nodos (percepción, decisión y control) sobre el entorno base con Gazebo. La percepción combina un modelo de cámara inclinada que expresa las mediciones en metros, un umbral adaptativo por media local para las líneas, un ajuste robusto de cada línea y una segmentación HSV del obstáculo. La decisión usa una máquina de estados con reincorporación por condición visual y el control, un PID sobre el error lateral a 0,45~m. En un banco de 540 imágenes sintéticas con iluminación baja, normal y alta, ruido y sombra, el umbral adaptativo superó a otras cuatro técnicas de la Unidad~2: 100~\% de estimaciones válidas y 0,74~cm de error medio. En 30 corridas de lazo cerrado sin Gazebo, el error medio de seguimiento fue de 3,4 a 4,0~\% del ancho de la pista, con 25/25 rebases exitosos y 1,7~ms de procesamiento por cuadro. \pendiente{añadir aquí el resultado principal de Gazebo cuando se ejecute el plan de la Sección~14.}
+\end{abstract}
+
+\begin{IEEEkeywords}
+visión por computador, vehículo autónomo, ROS 2, Gazebo, OpenCV, seguimiento de carril, máquina de estados.
+\end{IEEEkeywords}
+
+%=====================================================================
+\section{Definición del problema}
+\textbf{Contexto.} El proyecto integrador exige recorrer el ciclo de ingeniería completo: primero el diseño y la simulación (Parte~1) y luego la construcción (Parte~2). El reto es un vehículo pequeño que circule de forma autónoma por una pista y resuelva un obstáculo sin ningún sensor distinto de una cámara.
+
+\textbf{Problema.} A partir de las imágenes de una sola cámara, el vehículo debe estimar dónde está la pista y cuánto se ha desviado, corregir su dirección en rectas y curvas, y detectar un obstáculo estático sobre la trayectoria. Con esa información debe decidir cuándo maniobrar, rebasarlo sin salir de los límites y volver a su recorrido.
+
+\textbf{Alcance.} \emph{Incluye:} seguimiento en rectas de 3~m y curvas de 1~m de radio con 60~cm entre líneas; un obstáculo (caja roja de 10~cm) por vuelta; iluminación baja, normal y alta; registro de métricas. \emph{No incluye:} obstáculos móviles, varios obstáculos simultáneos, cruces, señales de tránsito ni marcha atrás.
+
+\textbf{Entradas:} imagen RGB de \texttt{/camera/image\_raw} a 30~Hz. \textbf{Salidas:} velocidades lineal y angular en \texttt{/cmd\_vel}, estado de la maniobra en \texttt{/rv/estado} y una imagen anotada para depuración. \textbf{Condiciones de operación:} 0,12 a 0,18~m/s; pista de fondo negro con líneas blancas de unos 3~cm; obstáculo de color conocido; la odometría de verdad (\texttt{/verdad/odometria}) se usa solo para medir.
+
+%=====================================================================
+\section{Requisitos funcionales}
+La Tabla~\ref{tab:rf} recoge los diez requisitos mínimos de la guía y dos añadidos por el equipo. Cada uno tiene una forma de verificación que reaparece en la matriz de trazabilidad (Sección~11).
+
+\begin{table}[!t]
+\caption{Requisitos funcionales y su verificación}\label{tab:rf}
+\centering\footnotesize
+\begin{tabular}{@{}lL{3.1cm}L{4.1cm}@{}}
+\toprule
+Código & Requisito & Cómo se verificará\\\midrule
+RF-01 & Capturar imágenes de forma continua & Tasa de mensajes en \texttt{/rv/percepcion} $\geq$ 15/s\\
+RF-02 & Identificar las líneas blancas & \% de cuadros con eje válido (banco y Gazebo)\\
+RF-03 & Posición relativa respecto de la trayectoria & Error de la estimación frente a la verdad de terreno\\
+RF-04 & Error de trayectoria a partir de la imagen & Error lateral en metros a 0,45~m (prueba unitaria)\\
+RF-05 & Corregir la dirección & Error lateral real en rectas y curvas\\
+RF-06 & Detectar el obstáculo & \% de cuadros detectados con el obstáculo visible\\
+RF-07 & Decidir cuándo rebasar & Transición SEGUIR$\to$EVADIR a $d\leq$ 0,70~m\\
+RF-08 & Rebasar sin salir de la pista & 0 salidas y 0 colisiones en 10 rebases\\
+RF-09 & Reidentificar la trayectoria & Pista válida tras el rebase\\
+RF-10 & Reincorporarse automáticamente & Retorno a SEGUIR con robot centrado\\
+RF-11$^{*}$ & Recuperarse si pierde la pista & Estado PERDIDA y retorno con la pista válida\\
+RF-12$^{*}$ & Detenerse sin percepción & \texttt{/cmd\_vel} = 0 si no hay imagen en 0,5~s\\\bottomrule
+\multicolumn{3}{@{}l}{$^{*}$Añadidos por el equipo.}
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{Requisitos no funcionales}
+La Tabla~\ref{tab:rnf} contrasta los valores de referencia con los adoptados. Se mantienen los de la guía y se añade cómo se miden.
+
+\begin{table}[!t]
+\caption{Requisitos no funcionales}\label{tab:rnf}
+\centering\footnotesize
+\begin{tabular}{@{}lL{1.9cm}L{1.3cm}L{3.9cm}@{}}
+\toprule
+Código & Requisito & Referencia & Valor adoptado y justificación\\\midrule
+RNF-01 & Tasa de procesamiento & $\geq$15 FPS & $\geq$15 FPS medidos en la plataforma del vehículo; a 0,18~m/s el robot avanza $\leq$1,2~cm entre cuadros.\\
+RNF-02 & Error medio de trayectoria & $\leq$5~\% del ancho & $\leq$3~cm (5~\% de 60~cm), medido con la verdad de terreno en estado SEGUIR.\\
+RNF-03 & Detección del obstáculo & $\geq$90~\% & $\geq$90~\% de los cuadros con el obstáculo visible entre 0,25 y 1,0~m.\\
+RNF-04 & Modularidad & -- & 3 nodos ROS~2 y módulos sin ROS probados con pytest.\\
+RNF-05 & Configurabilidad & -- & Todos los umbrales y ganancias en YAML (\texttt{percepcion.yaml}, \texttt{control.yaml}).\\
+RNF-06 & Compatible con la plataforma & -- & $\leq$10~ms/cuadro a 320$\times$240 en una CPU ARM de 4 núcleos (Raspberry Pi~4).\\
+RNF-07 & Autonomía física & $\geq$10~min & $\geq$10~min con 2 celdas 18650 de 2,6~Ah (Sección~13).\\
+RNF-08 & Registro de métricas & -- & CSV por corrida (nodo \texttt{metricas}) y análisis automático.\\\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{Restricciones}
+\begin{itemize}
+\item \textbf{R1, cámara única:} ningún otro sensor del entorno (LiDAR, ultrasonido, IR, sensores de línea). \texttt{/verdad/odometria} solo se lee en el nodo de métricas. Durante la fase PASAR, el avance se estima integrando la velocidad \emph{comandada}, no con un sensor.
+\item \textbf{R2, cómputo:} un computador embebido sin GPU; de ahí la resolución de 320$\times$240 y las técnicas clásicas.
+\item \textbf{R3, resolución y campo:} cámara a 0,25~m de altura, inclinada 25° y con HFOV de 90°. Se ve el suelo desde 0,21~m; las dos líneas aparecen completas a partir de unos 0,33~m (Sección~6).
+\item \textbf{R4, presupuesto:} prototipo por debajo de 300~USD (Sección~13).
+\item \textbf{R5, energía y dimensiones:} batería de 2 celdas 18650; robot de unos 20$\times$18~cm, más estrecho que la pista para que el rebase sea viable: $2\cdot9 + 10 + 2\cdot5 = 38 \leq 60$~cm.
+\item \textbf{R6, plazo y entorno:} Ubuntu 22.04, ROS~2 Humble y Gazebo Fortress del entorno base.
+\end{itemize}
+
+%=====================================================================
+\section{Supuestos}
+Cada supuesto se comprueba con una prueba (P\textit{n}, Sección~14):
+\textbf{S1}, pista plana con fondo negro uniforme y líneas blancas paralelas a 60~cm (P1, P2);
+\textbf{S2}, iluminación de baja a alta sin reflejos especulares fuertes (P5);
+\textbf{S3}, obstáculo rojo saturado, el único objeto rojo de la escena (P3; falsos positivos en E1);
+\textbf{S4}, obstáculo estático y con espacio libre a un lado: holgura $\geq$19~cm (P4);
+\textbf{S5}, el piso exterior es más claro que la pista pero distinto de las líneas (P1; se contrasta con el mundo de Gazebo);
+\textbf{S6}, la cámara del URDF coincide con los parámetros \texttt{camara.*} del YAML (verificación con \texttt{rqt\_image\_view} y una medida conocida).
+
+%=====================================================================
+\section{Alternativas técnicas}
+La Tabla~\ref{tab:alt} resume, para cada decisión, las alternativas comparadas con los criterios de la guía. Las celdas con números provienen del banco de pruebas propio descrito abajo; las demás son estimaciones justificadas en el texto.
+
+\begin{table*}[!t]
+\caption{Alternativas por decisión y criterios (P: precisión, R: robustez, C: costo computacional, L: latencia, D: dificultad, M: mantenibilidad, \$: costo económico, Rst: compatibilidad con restricciones). ++ muy bueno, + bueno, $\circ$ regular, -- malo. En negrita, la alternativa seleccionada.}\label{tab:alt}
+\centering\scriptsize
+\begin{tabular}{@{}L{2.0cm}L{3.2cm}cccccccc L{5.6cm}@{}}
+\toprule
+Decisión & Alternativa & P & R & C & L & D & M & \$ & Rst & Evidencia y justificación\\\midrule
+\multirow{6}{*}{Detección de líneas} & Umbral fijo & + & -- & ++ & ++ & ++ & ++ & ++ & + & 0~\% válido con poca luz (Tabla~\ref{tab:banco})\\
+ & Otsu / CLAHE + Otsu & -- & $\circ$ & ++ & ++ & ++ & ++ & ++ & + & Error de 5,3 / 5,8~cm\\
+ & Top-hat + Otsu & ++ & $\circ$ & + & + & + & + & ++ & + & 0,70~cm, pero 68~\% válido con luz alta\\
+ & \textbf{Umbral adaptativo} & ++ & ++ & + & + & ++ & ++ & ++ & ++ & 100~\% válido; 0,74~cm; 1,15~ms\\
+ & Canny + Hough & + & $\circ$ & $\circ$ & + & + & + & ++ & + & Segmentos rectos: modela mal curvas de 1~m\\
+ & Segmentación con aprendizaje & ++ & + & -- & -- & -- & $\circ$ & $\circ$ & -- & Requiere datos etiquetados y GPU\\\midrule
+\multirow{3}{*}{Trayectoria} & Centroide por filas & $\circ$ & $\circ$ & ++ & ++ & ++ & ++ & ++ & ++ & Sesgo en curvas (línea interior casi horizontal)\\
+ & Líneas y punto de fuga & $\circ$ & $\circ$ & + & + & + & + & ++ & ++ & Supone líneas rectas\\
+ & \textbf{Proyección al suelo + ajuste por línea} & ++ & + & + & + & + & + & ++ & ++ & Eje en metros; error en curvas de 1,1~cm\\\midrule
+\multirow{3}{*}{Control} & Proporcional & + & $\circ$ & ++ & ++ & ++ & ++ & ++ & ++ & Error estacionario en curvas\\
+ & \textbf{PID con derivada filtrada} & ++ & + & ++ & ++ & + & + & ++ & ++ & 2,0--2,4~cm en lazo cerrado (Tabla~\ref{tab:lazo})\\
+ & Basado en estados (bang-bang) & -- & + & ++ & ++ & ++ & + & ++ & ++ & Oscilación, no es suave\\\midrule
+\multirow{5}{*}{Obstáculo} & \textbf{Umbral HSV + contornos} & ++ & ++ & ++ & ++ & ++ & ++ & ++ & ++ & 100~\% / 0~\% FP; 0,44~ms (Tabla~\ref{tab:obs})\\
+ & Dominancia del canal R & ++ & ++ & + & + & ++ & ++ & ++ & ++ & 100~\% / 0~\% FP; 0,65~ms\\
+ & Banda en gris & -- & -- & ++ & ++ & ++ & ++ & ++ & ++ & 100~\% de falsos positivos con el piso\\
+ & HOG + clasificador (U3) & + & + & $\circ$ & $\circ$ & $\circ$ & $\circ$ & ++ & + & Innecesario para un color conocido; Parte~2\\
+ & Detector de objetos (U4) & ++ & ++ & -- & -- & -- & $\circ$ & ++ & -- & Requiere GPU para $\geq$15 FPS\\\midrule
+\multirow{3}{*}{Rebase} & Secuencia temporal & $\circ$ & -- & ++ & ++ & ++ & + & ++ & + & Frágil ante cambios de velocidad\\
+ & \textbf{Máquina de estados} & + & + & ++ & ++ & + & ++ & ++ & ++ & 25/25 rebases, sin colisiones\\
+ & Planeación visual & ++ & + & -- & -- & -- & $\circ$ & ++ & + & Requiere mapa local y más cómputo\\\midrule
+\multirow{3}{*}{Procesamiento} & Laptop externa por Wi-Fi & ++ & $\circ$ & ++ & -- & + & + & ++ & $\circ$ & Latencia variable de transmisión\\
+ & \textbf{Raspberry Pi 4} & + & + & + & + & + & + & + & ++ & 1,5~ms en x86; margen para ARM\\
+ & Jetson Nano / Orin & ++ & + & ++ & + & $\circ$ & + & -- & + & Unas 3 veces más caro; GPU innecesaria\\\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{Geometría de la cámara} (Unidad~1). Con el modelo pinhole inclinado de la Sección~8 se compararon cinco geometrías (Tabla~\ref{tab:cam}). Se buscaba ver ambas líneas (0,66~m entre centros) lo más cerca posible, conservar una fila útil a 0,85~m y no desperdiciar la imagen por encima del horizonte. Con 0,25~m, 25° y 90° se ven ambas líneas desde 0,33~m; a la distancia de anticipación (0,45~m) el ancho visible es de 0,88~m, que admite desplazamientos de $\pm$11~cm sin perder ninguna línea, con una resolución lateral de 0,5~cm/px a 0,85~m.
+
+\begin{table}[!t]
+\caption{Geometrías de cámara evaluadas (320$\times$240)}\label{tab:cam}
+\centering\scriptsize
+\resizebox{\linewidth}{!}{\begin{tabular}{@{}cccrrrrr@{}}
+\toprule
+$h$ (m) & $\theta$ (°) & HFOV & $x_{min}$ (m) & Ancho inf. (m) & 2 líneas desde & cm/px a 0,85 & Horiz. (fila)\\\midrule
+0,15 & 30 & 62 & 0,19 & 0,20 & 0,63 & 0,28 & fuera\\
+0,20 & 35 & 80 & 0,17 & 0,31 & 0,42 & 0,39 & fuera\\
+0,20 & 25 & 80 & 0,21 & 0,34 & 0,42 & 0,41 & 31\\
+0,20 & 20 & 90 & 0,21 & 0,38 & 0,36 & 0,49 & 62\\
+\textbf{0,25} & \textbf{25} & \textbf{90} & 0,21 & 0,46 & \textbf{0,33} & 0,50 & 45\\\bottomrule
+\end{tabular}}
+\end{table}
+
+\textbf{Método de evaluación.} Para obtener datos propios antes de Gazebo se construyó un generador de imágenes sintéticas que usa el mismo modelo de cámara que el nodo de percepción y conoce la verdad de terreno (posición del eje y del obstáculo). Cada técnica se evaluó en 540 imágenes: 3 iluminaciones (ganancia 0,35; 1,0; 1,45 con saturación) $\times$ 3 niveles de ruido gaussiano ($\sigma$ = 0, 10, 25) $\times$ con o sin sombra lateral $\times$ recta o curva $\times$ 15 poses aleatorias (desplazamiento de $\pm$12~cm y ángulo de $\pm$14°). Se midió el error del eje estimado a 0,45~m.
+
+\begin{table}[!t]
+\caption{Segmentación de líneas (técnicas de la Unidad 2), 540 imágenes}\label{tab:banco}
+\centering\scriptsize
+\input{tablas/banco_lineas.tex}
+\end{table}
+
+\textbf{Detección de líneas} (Tabla~\ref{tab:banco}). El \emph{umbral fijo} falla con poca luz (0~\% válido). \emph{Otsu} y \emph{CLAHE+Otsu} tienen errores de 5 a 6~cm: con tres niveles de gris (pista, piso y líneas), el umbral global tiende a separar la pista del piso y no las líneas. El \emph{top-hat} morfológico es preciso, pero pierde el 32~\% de los cuadros con luz alta, cuando el piso se satura junto a la línea. El \emph{umbral adaptativo por media local} (bloque de 31~px, $C=-12$) fue el único con 100~\% de cuadros válidos en todas las condiciones: 95,6~\% de estimaciones con error $\leq$3~cm y 1,15~ms por cuadro. \textbf{Se selecciona el umbral adaptativo.} Canny+Hough se descartó en el análisis: modela las curvas de 1~m de radio con segmentos rectos y es más sensible al ruido. Queda como técnica de la Unidad~4 para evaluar en la Parte~2.
+
+\textbf{Estimación de la trayectoria.} (a) Centroide de la máscara por filas: es simple, pero en curvas la línea interior se vuelve casi horizontal y desplaza el centroide. (b) Punto de fuga: supone líneas rectas. (c) Proyección al suelo (equivalente a la vista de pájaro) con un ajuste por línea. Se eligió (c): cada candidato se proyecta al suelo con el modelo de cámara, se asigna a la línea izquierda o derecha según la predicción del cuadro anterior y cada línea se ajusta con $y=a+bx+cx^2$. El eje se obtiene desplazando cada línea media separación \emph{a lo largo de su normal}, lo que también es exacto en curvas. En la primera versión el eje se calculaba como promedio en $y$ de ambas líneas y daba 3~cm de error en curvas; con el desplazamiento normal bajó a 1,1~cm.
+
+\textbf{Detección del obstáculo} (Tabla~\ref{tab:obs}). Tras un suavizado gaussiano de 5$\times$5, que corrigió los fallos de HSV con poca luz y ruido $\sigma=25$, tanto HSV como la dominancia del canal R detectan el 100~\% sin falsos positivos. La banda en gris confunde el piso con el obstáculo (100~\% de falsos positivos). \textbf{Se selecciona HSV}: el tono es poco sensible al brillo, cuesta 0,44~ms y sus umbrales son interpretables. Los descriptores HOG o la correspondencia de plantillas (Unidades 3 y 4) quedan para la Parte~2.
+
+\begin{table}[!t]
+\caption{Detección del obstáculo, 540 imágenes (270 con obstáculo)}\label{tab:obs}
+\centering\scriptsize
+\input{tablas/banco_obstaculo.tex}
+\end{table}
+
+\textbf{Control:} un controlador proporcional deja error estacionario en curvas; el control por estados no es suave. Se elige un \emph{PID} con derivada filtrada y anti-windup, que es simple de ajustar y se valida en lazo cerrado. \textbf{Rebase:} una secuencia temporal es frágil ante cambios de velocidad (la guía la desaconseja) y la planeación visual es costosa. Se elige una \emph{máquina de estados} con transiciones visuales. \textbf{Procesamiento:} con una laptop externa habría latencia de Wi-Fi; un Jetson cuesta unas tres veces más. Se elige una \emph{Raspberry Pi~4}: el pipeline completo toma 1,5~ms en la CPU de pruebas, lo que deja margen amplio en ARM (debe medirse, RNF-06).
+
+%=====================================================================
+\section{Arquitectura}
+La Fig.~\ref{fig:arq} muestra los nodos y tópicos. \textbf{percepcion} (\texttt{rv\_perception}) convierte la imagen con \texttt{cv\_bridge}, la reduce a 320$\times$240 y publica \texttt{/rv/percepcion}: un \texttt{Float32MultiArray} de 13 campos (validez, eje a 0,45~m, coeficientes $a,b,c$, número de líneas, presencia, distancia y posición del obstáculo, y tiempo de proceso), con índices documentados en \texttt{interfaz.py}. \textbf{decision} (\texttt{rv\_control}) ejecuta la máquina de estados y publica \texttt{/rv/referencia} (desplazamiento deseado $p_{ref}$, velocidad $v_{ref}$, estado) y \texttt{/rv/estado}. \textbf{control} aplica el PID y publica \texttt{/cmd\_vel}; si no recibe percepciones durante 0,5~s, detiene el vehículo (RF-12). \textbf{metricas} es el único suscriptor de \texttt{/verdad/odometria} y escribe un CSV por corrida. La lógica (cámara, detectores, máquina de estados, PID) está en módulos sin ROS: los usan los nodos, las 15 pruebas unitarias y la simulación offline, sin duplicar código.
+
+\textbf{Calidad del software.} Los paquetes son \texttt{ament\_python} con la estructura del entorno base. Cada módulo tiene un docstring con su propósito, sus entradas y sus salidas, y los parámetros son \texttt{dataclass} cuyos valores por defecto generan los YAML (\texttt{generar\_yaml.py}), de modo que código y configuración no se desalinean. Los nodos declaran un parámetro ROS por campo, por lo que todo es ajustable con \texttt{ros2 param set}. Hay 15 pruebas unitarias (pytest): modelo de cámara (ida y vuelta píxel–suelo), error lateral en recta, signo del ángulo, detección y ausencia de falsos positivos con tres iluminaciones, secuencia completa de la máquina de estados, pérdida y recuperación, límites del desplazamiento y signo y saturación del PID. El repositorio incluye un README de ejecución y las herramientas de evaluación (banco, lazo cerrado y analizador), que reproducen cada número de este documento con una semilla fija.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=3.5mm and 4mm,
+  base/.style={draw=gray!70, fill=gray!12, rounded corners=2pt, align=center, minimum height=7mm, inner sep=2pt},
+  eq/.style={draw=orange!80!black, fill=orange!12, rounded corners=2pt, align=center, minimum height=7mm, inner sep=2pt, text width=1.55cm},
+  ar/.style={-{Stealth[length=1.6mm]}, thick}]
+\node[base, text width=1.3cm] (gz) {Gazebo\\cámara 30 Hz};
+\node[eq, right=of gz] (per) {\textbf{percepcion}\\OpenCV};
+\node[eq, right=of per] (dec) {\textbf{decision}\\FSM};
+\node[eq, below=7mm of dec] (ctl) {\textbf{control}\\PID};
+\node[base, left=of ctl, text width=1.3cm] (rob) {robot virtual\\diferencial};
+\node[eq, below=7mm of gz, text width=1.3cm] (met) {\textbf{metricas}\\CSV};
+\draw[ar] (gz) -- node[above]{\tiny image\_raw} (per);
+\draw[ar] (per) -- node[above]{\tiny /rv/percepcion} (dec);
+\draw[ar] (per.south east) to[bend right=12] node[left, pos=0.6]{\tiny percepción} (ctl.north west);
+\draw[ar] (dec) -- node[right]{\tiny /rv/referencia} (ctl);
+\draw[ar] (ctl) -- node[above]{\tiny /cmd\_vel} (rob);
+\draw[ar, dashed, gray] (rob) -- node[above]{\tiny /verdad/odometria} (met);
+\end{tikzpicture}
+\caption{Arquitectura ROS 2. En gris, lo que entrega el entorno base; en naranja, lo que desarrolla el equipo. La línea discontinua solo se usa para medir.}\label{fig:arq}
+\end{figure}
+
+%=====================================================================
+\section{Pipeline de visión}
+La Fig.~\ref{fig:pipe} ilustra las etapas; los parámetros están en \texttt{percepcion.yaml}.
+\textbf{(1) Adquisición:} \texttt{bgr8} reducida a 320$\times$240 con \texttt{INTER\_AREA}.
+\textbf{(2) Obstáculo:} suavizado gaussiano 5$\times$5 $\to$ HSV $\to$ \texttt{inRange} con H$\in$[0,10]$\cup$[170,180], S$\geq$100 y V$\geq$20 $\to$ apertura 3$\times$3 y cierre 5$\times$5 $\to$ contorno de mayor área ($\geq$40~px). Su punto inferior central se proyecta al suelo para obtener la distancia $d$ y la posición lateral. La máscara dilatada (7$\times$7) se excluye de la búsqueda de líneas.
+\textbf{(3) Preprocesamiento de líneas:} escala de grises y suavizado gaussiano 5$\times$5 en la región de interés (filas cuyo suelo está a $\leq$0,85~m).
+\textbf{(4) Segmentación:} umbral adaptativo por media local (bloque 31, $C=-12$) y apertura 3$\times$3.
+\textbf{(5) Candidatos:} en 14 filas se extraen los tramos blancos, se proyectan al suelo con el modelo inverso
+\begin{equation}
+\begin{aligned}
+t&=\frac{h}{\sin\theta + y_n\cos\theta},\\
+X&=t(\cos\theta - y_n\sin\theta)+x_c,\qquad Y=-t\,x_n
+\end{aligned}
+\end{equation}
+($x_n,y_n$ normalizados con $f=(W/2)/\tan(\mathrm{HFOV}/2)$) y se descartan los de más de 9~cm de ancho.
+\textbf{(6) Asignación y ajuste:} cada candidato se asigna a la línea izquierda o derecha (salto máximo de 22~cm frente a la predicción) y cada línea se ajusta por mínimos cuadrados, con rechazo de residuos mayores de 5~cm.
+\textbf{(7) Salidas:} eje $y_c(x)$, error a $x_a=0{,}45$~m, ángulo $\psi=\arctan b$ y desplazamiento del robot $-a$. Con una sola línea visible, el eje es esa línea desplazada media separación.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figuras/pipeline.png}
+\caption{Pipeline sobre una imagen sintética: entrada, máscara de líneas (umbral adaptativo), máscara HSV del obstáculo y salida anotada (puntos por línea, eje estimado en amarillo y obstáculo a 0,58~m).}\label{fig:pipe}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Parámetros del pipeline y cómo se ajustan}\label{tab:par}
+\centering\scriptsize
+\resizebox{\linewidth}{!}{\begin{tabular}{@{}L{2.4cm}L{1.6cm}L{4.3cm}@{}}
+\toprule
+Parámetro (YAML) & Valor & Criterio de ajuste\\\midrule
+\texttt{pista.adapt\_bloque} & 31~px & $>$ 2 veces el ancho de la línea más cercana ($\approx$12~px)\\
+\texttt{pista.adapt\_c} & $-$12 & Contraste mínimo línea/fondo; subir si aparecen falsos tramos\\
+\texttt{pista.x\_lejos\_m} & 0,85~m & Alcance útil antes de que la línea interior de la curva se vuelva horizontal\\
+\texttt{pista.n\_filas} & 14 & Puntos por línea frente a costo (lineal en filas)\\
+\texttt{pista.salto\_max\_m} & 0,22~m & Movimiento máximo entre cuadros + curvatura\\
+\texttt{pista.x\_anticipacion\_m} & 0,45~m & Compromiso entre suavidad y corte de curvas\\
+\texttt{obstaculo.s\_min}, \texttt{v\_min} & 100, 20 & Rojo con poca luz (V$\approx$26) sin captar ruido\\
+\texttt{obstaculo.area\_min\_px} & 40~px & La caja a 1,1~m ocupa unos 120~px\\\bottomrule
+\end{tabular}}
+\end{table}
+
+%=====================================================================
+\section{Diseño del control}
+El error de dirección combina la percepción y la referencia de la máquina de estados:
+\begin{equation}
+e = y_c(x_a) + p_{ref},\qquad \omega = K_p e + K_i\!\int\! e\,dt + K_d\,\dot e_f,
+\end{equation}
+con $\omega$ saturada a $\pm$1,5~rad/s y la derivada filtrada con un paso bajo ($\tau=0{,}1$~s). Hay anti-windup: solo se integra mientras $\omega$ no está saturada. La velocidad lineal se reduce en curvas: $v = v_{ref}(1-0{,}5\,|\omega|/\omega_{max})$, con un mínimo de 0,04~m/s. La ganancia inicial sale de la equivalencia con \emph{pure pursuit} ($K_p\approx 2v/x_a^2 = 1{,}8$) y se ajustó en lazo cerrado a $K_p=2{,}2$, $K_i=0{,}10$ y $K_d=0{,}12$. Una pérdida momentánea de la pista mantiene el último comando. El ajuste definitivo en Gazebo se hace con \texttt{ros2 param set} sin recompilar; las ganancias finales se registran en el Anexo~D.
+
+%=====================================================================
+\section{Maniobra de rebase}
+La Fig.~\ref{fig:fsm} resume la máquina de estados. \textbf{SEGUIR} ($p_{ref}=0$, 0,18~m/s): pasa a EVADIR cuando el obstáculo se confirma durante 3 cuadros, está dentro de la pista y $d\leq0{,}70$~m. \textbf{EVADIR} (0,12~m/s): se pasa por el lado con más espacio, con $p_{obj}=r\mp(5+9+5)$~cm, donde $r$ es la posición del obstáculo respecto del eje, y un límite de $\pm20$~cm para que las ruedas no pisen la línea. $p_{ref}$ cambia como máximo a 0,30~m/s para que la maniobra sea suave. \textbf{PASAR}: se activa cuando el obstáculo deja de verse durante 4 cuadros. Se mantiene el desplazamiento hasta recorrer $d_{ult}+L_{obs}+L_{rob}/2+0{,}12$~m, donde $d_{ult}$ es la última distancia \emph{medida visualmente}. Si el obstáculo reaparece, vuelve a EVADIR. \textbf{RETORNAR}: $p_{ref}$ regresa a 0 y la maniobra termina con una \emph{condición visual}: robot a menos de 3~cm del eje con la pista válida durante 5 cuadros. \textbf{PERDIDA}: tras 6 cuadros sin pista (en SEGUIR, EVADIR o RETORNAR), avanza a 0,05~m/s girando hacia el último lado conocido y regresa al estado previo tras 2 cuadros válidos.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >=Stealth, node distance=6mm and 9mm,
+ st/.style={draw, rounded corners=3pt, minimum width=1.3cm, minimum height=6mm, fill=blue!6}]
+\node[st] (s) {SEGUIR};
+\node[st, right=of s] (e) {EVADIR};
+\node[st, right=of e] (p) {PASAR};
+\node[st, below=9mm of e] (r) {RETORNAR};
+\node[st, below=9mm of s, fill=red!8] (l) {PERDIDA};
+\draw[->] (s) -- node[above, align=center]{\tiny conf.$\geq$3\\[-1pt]\tiny $d\leq$0,7 m} (e);
+\draw[->] (e) -- node[above, align=center]{\tiny sin obst.\\[-1pt]\tiny 4 cuadros} (p);
+\draw[->] (p) to[bend left=15] node[right, align=left, pos=0.4]{\tiny recorrido $\geq d_{ult}{+}...$\\[-1pt]\tiny y pista válida} (r);
+\draw[->] (p.north) to[bend right=30] node[above]{\tiny reaparece} (e.north);
+\draw[->] (r) to[bend left=12] node[below left, align=center, pos=0.4]{\tiny $|$offset$|<$3 cm\\[-1pt]\tiny 5 cuadros} (s);
+\draw[->] (s) to[bend right=15] node[left]{\tiny 6 sin pista} (l);
+\draw[->] (l) to[bend right=15] node[right]{\tiny 2 válidos} (s);
+\end{tikzpicture}
+\caption{Máquina de estados de navegación y rebase (EVADIR y RETORNAR también pasan a PERDIDA y vuelven a su estado).}\label{fig:fsm}
+\end{figure}
+
+%=====================================================================
+\section{Matriz de trazabilidad}
+La Tabla~\ref{tab:traz} resume la matriz; la versión completa, con los 20 requisitos y su resultado, está en el Anexo~A. Cada decisión de diseño parte de un requisito y termina en una prueba con métrica y criterio.
+
+\begin{table}[!t]
+\caption{Resumen de la matriz de trazabilidad}\label{tab:traz}
+\centering\scriptsize
+\resizebox{\linewidth}{!}{\begin{tabular}{@{}L{1.25cm}lL{1.6cm}L{1.35cm}lL{1.0cm}@{}}
+\toprule
+Necesidad & Req. & Decisión & Componente & Prueba & Métrica\\\midrule
+Mantenerse en pista & RF-03 & Eje por ajuste de líneas en el suelo & \texttt{lane\_detector} & P1 & Error lateral\\
+Corregir & RF-05 & PID sobre $e$ a 0,45~m & \texttt{pid} & P2 & Error/curva\\
+Ver obstáculo & RF-06 & HSV + contorno & \texttt{obstacle\_det.} & P3 & \% detección\\
+Rebasar & RF-08 & FSM con offset & \texttt{fsm\_rebase} & P4 & \% éxito\\
+Tiempo real & RNF-01 & 320$\times$240, sin GPU & pipeline & P7 & FPS\\
+Robustez luz & S2 & Umbral adaptativo & \texttt{lane\_detector} & P5 & \% válida\\\bottomrule
+\end{tabular}}
+\end{table}
+
+%=====================================================================
+\section{Recursos}
+\textbf{Software} (libre): Ubuntu 22.04, ROS~2 Humble, Gazebo Fortress, OpenCV 4, \texttt{cv\_bridge}, Python 3.10, NumPy, pytest, Git/GitHub, LaTeX. \textbf{Hardware previsto:} Raspberry Pi~4 (4~GB), una cámara CSI gran angular, chasis 2WD con motorreductores, driver TB6612FNG, 2 celdas 18650 con regulador de 5~V. \textbf{Otros:} laptop con Docker (unos 6~GB) para la simulación, impresión 3D del soporte de la cámara y la pista física que se publicará en el AVAC. \textbf{Humanos:} 3 integrantes, unas 8~h autónomas cada uno (Anexo~F).
+
+%=====================================================================
+\section{Presupuesto}
+El costo estimado del prototipo es de \textbf{270,82~USD}: 200,61 en componentes, 50,15 de envío e importación (25~\%) y 20,06 de contingencia (10~\%). Los rubros principales son la Raspberry Pi~4 (75,00), la cámara (36,09), las baterías con portapilas (31,97) y el chasis 2WD (19,95). El detalle con cantidades, proveedores y fecha de cotización está en el Anexo~C. Autonomía estimada (RNF-07): unos 15~W de consumo (6~W de la Pi y 2$\times$4~W de motores en el peor caso) frente a 7,4~V$\times$2,6~Ah$\approx$19~Wh $\Rightarrow$ $\approx$60~min con 80~\% de eficiencia del regulador, $\geq$30~min con un 50~\% de margen.
+
+%=====================================================================
+\section{Plan de validación}
+La Tabla~\ref{tab:plan} define las pruebas reproducibles. Cada escenario se lanza con \texttt{robot\_vision.launch.py escenario:=E\textit{n}}; el nodo \texttt{metricas} guarda el CSV y \texttt{analizar\_corridas.py} calcula las métricas con la verdad de terreno, siempre con la misma configuración (\texttt{config/pista.yaml}). Hay \emph{salida de pista} si $|e_{real}|+9~\text{cm}>33$~cm (una rueda más allá de la línea) y \emph{colisión} si la huella del robot se solapa con la caja.
+
+\textbf{Procedimiento por corrida:} (1) lanzar la simulación del entorno base con la iluminación del escenario; (2) ubicar el obstáculo según el escenario y registrar su posición en \texttt{pista.yaml} o en el \texttt{.json} de la corrida; (3) lanzar la solución con \texttt{escenario:=E\textit{n}}; (4) dejar recorrer una vuelta completa; (5) detener con Ctrl+C (el CSV se cierra); (6) repetir hasta completar las repeticiones; (7) ejecutar el analizador, que produce la media y la desviación estándar por escenario. Una prueba se acepta si la media cumple el criterio y ninguna repetición presenta colisión. Las mismas pruebas, con los umbrales recalibrados, se repetirán en el vehículo físico (columna S/F) para comparar simulación y prototipo en el Hito~5.
+
+\begin{table}[!t]
+\caption{Plan de validación (S: simulación, F: físico)}\label{tab:plan}
+\centering\scriptsize
+\resizebox{\linewidth}{!}{\begin{tabular}{@{}lL{0.95cm}L{1.6cm}cL{1.3cm}L{1.35cm}c@{}}
+\toprule
+Prueba & Req. & Condiciones & Rep. & Métrica & Criterio & S/F\\\midrule
+P1 Recta & RF-03, RNF-02 & E1, normal & 5 & $\bar e$ lateral & $\leq$3~cm & S,F\\
+P2 Curvas & RF-05 & E1, $R$=1~m & 5 & $\bar e$, salidas & $\leq$3~cm; 0 & S,F\\
+P3 Detección & RF-06, RNF-03 & E2--E6 & 25 & \% cuadros & $\geq$90~\% & S,F\\
+P4 Rebase & RF-07--10 & E2, E3 & 10 & \% éxito, colisión & $\geq$90~\%; 0 & S,F\\
+P5 Iluminación & S2 & E4, E5 & 10 & \% válida, $\bar e$ & $\geq$95~\%; $\leq$3~cm & S,F\\
+P6 Ruido & S2 & E6 ($\sigma$=25) & 5 & $\bar e$, rebase & $\leq$3~cm; 100~\% & S\\
+P7 Tiempo real & RNF-01, 06 & todas & -- & FPS, ms & $\geq$15; $\leq$10~ms & S,F\\
+P8 Pérdida & RF-11 & tapar cámara 1~s & 5 & recupera & 5/5 & S,F\\\bottomrule
+\end{tabular}}
+\end{table}
+
+\textbf{Resultados en lazo cerrado sin Gazebo} (Tabla~\ref{tab:lazo}, Fig.~\ref{fig:tray}). Antes de Gazebo, los mismos módulos se encadenaron con un modelo uniciclo: un cuadro de latencia, respuesta de primer orden de 0,1~s y la cámara sintética a 30~Hz, una vuelta completa por corrida. En las 30 corridas el error medio en SEGUIR fue de 2,03 a 2,42~cm (3,4 a 4,0~\% del ancho, RNF-02 cumplido), sin salidas de pista. La detección fue del 100~\% y los 25 rebases fueron exitosos, sin colisiones. El error máximo (19,5~cm) corresponde al desplazamiento \emph{intencional} del rebase. El procesamiento fue de 1,7~ms por cuadro (percentil 95: 2,1~ms).
+
+\begin{table}[!t]
+\caption{Lazo cerrado sin Gazebo (cinemática ideal), media de 5 corridas}\label{tab:lazo}
+\centering\scriptsize
+\input{tablas/lazo_cerrado.tex}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figuras/trayectoria_E2.pdf}
+\caption{Trayectoria real del robot en la recta inferior del escenario E2 (lazo cerrado sin Gazebo), coloreada por estado de la FSM.}\label{fig:tray}
+\end{figure}
+
+\textbf{Resultados en Gazebo} (Tabla~\ref{tab:gz}).
+\begin{table}[!t]
+\caption{Validación en Gazebo (entorno base), media por escenario}\label{tab:gz}
+\centering\scriptsize
+\IfFileExists{tablas/gazebo.tex}{\input{tablas/gazebo.tex}}{\parbox{0.95\columnwidth}{\centering\pendiente{ejecutar E1--E6 en Gazebo y correr \texttt{analizar\_corridas.py --prefijo gazebo}; esta tabla se llena sola.}}}
+\end{table}
+\pendiente{Comentar aquí los resultados de Gazebo frente a la simulación sin Gazebo: FPS reales, error, \% de detección y de rebase, y diferencias observadas.}
+
+%=====================================================================
+\section{Conclusiones de diseño}
+Se seleccionó un pipeline clásico: umbral adaptativo, proyección al suelo con ajuste por línea, HSV para el obstáculo, PID y máquina de estados. Es la combinación que cumplió todos los criterios con datos propios a un costo de cómputo de unos 1,5~ms por cuadro, compatible con una Raspberry Pi~4. Las alternativas con mejor desempeño aparente en una condición (top-hat con luz normal) fallaron en otras, lo que confirma la recomendación de no calibrar con una sola imagen.
+
+\textbf{Limitaciones conocidas.}
+(i) \emph{Brecha simulación–realidad}: la cámara sintética y la de Gazebo son ideales (sin desenfoque por movimiento, distorsión de lente ni balance de blancos automático), y la cinemática offline no modela deslizamiento.
+(ii) El avance en PASAR se estima con la velocidad comandada a partir de la última distancia medida. No es un temporizador, pero acumula error si las ruedas patinan.
+(iii) El eje promedia ambas líneas; con una sola visible depende del ancho de 60~cm supuesto.
+(iv) S3 y S5: otro objeto rojo o un piso blanco romperían la segmentación.
+(v) Los parámetros \texttt{camara.*} deben coincidir con el URDF y luego con la calibración real.
+
+\textbf{Riesgos y mitigación para la Parte~2.}
+Iluminación y reflejos reales $\to$ recalibrar con imágenes reales y evaluar CLAHE previo.
+Distorsión de la lente gran angular $\to$ calibración con tablero de ajedrez y \texttt{cv2.undistort}/\texttt{fisheye}.
+FPS en la Pi $\to$ medir; si no alcanza, reducir la ROI o publicar a 15~Hz.
+Patinaje en PASAR $\to$ consultar con el docente si se admiten encoders de las ruedas (sensor propioceptivo) o estimar el avance por flujo óptico.
+Unidades 3 y 4 $\to$ evaluar HOG o plantillas para el obstáculo y Hough para las líneas, como exige la cobertura de la Parte~2.
+
+%=====================================================================
+\begin{thebibliography}{99}\footnotesize
+\bibitem{guia} J. L. León Veas, \emph{Proyecto Integrador Robot-Vision: Guía del estudiante, Parte~1}, UPS, 2026.
+\bibitem{otsu} N. Otsu, ``A threshold selection method from gray-level histograms,'' \emph{IEEE Trans. Syst., Man, Cybern.}, vol. 9, no. 1, pp. 62--66, 1979.
+\bibitem{gonzalez} R. C. Gonzalez y R. E. Woods, \emph{Digital Image Processing}, 4th ed. Pearson, 2018.
+\bibitem{szeliski} R. Szeliski, \emph{Computer Vision: Algorithms and Applications}, 2nd ed. Springer, 2022.
+\bibitem{hough} R. O. Duda y P. E. Hart, ``Use of the Hough transformation to detect lines and curves in pictures,'' \emph{Commun. ACM}, vol. 15, no. 1, pp. 11--15, 1972.
+\bibitem{astrom} K. J. Åström y R. M. Murray, \emph{Feedback Systems}. Princeton Univ. Press, 2008.
+\bibitem{ros2} S. Macenski \emph{et al.}, ``Robot Operating System 2: Design, architecture, and uses in the wild,'' \emph{Sci. Robot.}, vol. 7, no. 66, 2022.
+\bibitem{gazebo} N. Koenig y A. Howard, ``Design and use paradigms for Gazebo, an open-source multi-robot simulator,'' en \emph{Proc. IEEE/RSJ IROS}, 2004, pp. 2149--2154.
+\bibitem{opencv} G. Bradski, ``The OpenCV library,'' \emph{Dr. Dobb's J. Softw. Tools}, 2000.
+\bibitem{ia} Anthropic, \emph{Claude} (modelo de lenguaje), usado como herramienta de apoyo en la programación, el banco de pruebas y la redacción, dic. 2026. El equipo revisó y es responsable de todo el contenido.
+\end{thebibliography}
+
+%=====================================================================
+\clearpage
+\onecolumn
+\appendices
+\renewcommand{\thesection}{\Alph{section}}
+\section{Matriz de trazabilidad completa}
+\noindent Resultado offline: lazo cerrado sin Gazebo (Tabla~\ref{tab:lazo}) o banco sintético (Tablas~\ref{tab:banco}--\ref{tab:obs}). La columna Gazebo (\textcolor{red}{pend.}) se completa con la Tabla~\ref{tab:gz}.\par\smallskip
+{\scriptsize
+\resizebox{\linewidth}{!}{\begin{tabular}{@{}L{2.2cm}lL{3.3cm}L{2.5cm}L{1.7cm}L{1.8cm}L{2.3cm}L{1.2cm}@{}}
+\toprule
+Problema / necesidad & Req. & Decisión de diseño & Componente / módulo & Prueba & Métrica & Resultado offline & Gazebo\\\midrule
+Ver el entorno & RF-01 & Suscripción \texttt{sensor\_data}, 320$\times$240 & \texttt{percepcion\_node} & P7 & mensajes/s & 30/s (cámara) & \textcolor{red}{pend.}\\
+Encontrar las líneas & RF-02 & Umbral adaptativo + apertura & \texttt{lane\_detector} & Banco, P5 & \% válida & 100~\% (540 img.) & \textcolor{red}{pend.}\\
+Posición en la pista & RF-03 & Proyección al suelo, ajuste por línea & \texttt{camera\_model}, \texttt{lane\_detector} & P1 & error vs. verdad & 0,74~cm a 0,45~m & \textcolor{red}{pend.}\\
+Error en metros & RF-04 & $e=y_c(0{,}45)$ & \texttt{lane\_detector} & pytest & error & $<$1,5~cm (pruebas) & --\\
+Corregir dirección & RF-05 & PID con derivada filtrada & \texttt{pid}, \texttt{control\_node} & P1, P2 & $\bar e$, salidas & 2,07~cm; 0 & \textcolor{red}{pend.}\\
+Ver el obstáculo & RF-06 & HSV + morfología + contorno & \texttt{obstacle\_detector} & P3 & \% detección & 100~\% & \textcolor{red}{pend.}\\
+Decidir el rebase & RF-07 & Confirmación de 3 cuadros, $d\leq0{,}7$~m & \texttt{fsm\_rebase} & P4, pytest & distancia inicio & $\approx$0,70~m & \textcolor{red}{pend.}\\
+Rebasar sin salir & RF-08 & Offset limitado a $\pm$20~cm, lado libre & \texttt{fsm\_rebase} & P4 & salidas, colisión & 0; 0 (25 rebases) & \textcolor{red}{pend.}\\
+Reidentificar & RF-09 & Pista válida para salir de PASAR & \texttt{fsm\_rebase} & P4 & \% válida & 100~\% & \textcolor{red}{pend.}\\
+Reincorporarse & RF-10 & Condición visual $|$offset$|<$3~cm, 5 cuadros & \texttt{fsm\_rebase} & P4 & \% éxito & 25/25 & \textcolor{red}{pend.}\\
+Pérdida de pista & RF-11 & Estado PERDIDA & \texttt{fsm\_rebase} & P8, pytest & recupera & pytest OK & \textcolor{red}{pend.}\\
+Seguridad & RF-12 & Watchdog de 0,5~s & \texttt{control\_node} & P8 & $v$ = 0 & -- & \textcolor{red}{pend.}\\
+Tiempo real & RNF-01 & Resolución reducida, ROI & pipeline & P7 & FPS & 650 FPS de proceso (1,5~ms) & \textcolor{red}{pend.}\\
+Precisión & RNF-02 & Anticipación 0,45~m, $K_p$ ajustado & \texttt{pid} & P1, P2 & \% ancho & 3,4--4,0~\% & \textcolor{red}{pend.}\\
+Detección & RNF-03 & Suavizado previo a HSV & \texttt{obstacle\_detector} & P3 & \% & 100~\% & \textcolor{red}{pend.}\\
+Mantenibilidad & RNF-04 & Módulos sin ROS + 3 nodos & paquetes & pytest & pruebas & 15/15 pasan & --\\
+Ajuste sin código & RNF-05 & YAML generado del código & \texttt{config/*.yaml} & revisión & parámetros & 100~\% en YAML & --\\
+Plataforma & RNF-06 & Sin GPU, técnicas clásicas & pipeline & P7 en la Pi & ms/cuadro & 1,5~ms (x86) & Parte 2\\
+Autonomía & RNF-07 & 2$\times$18650 2,6~Ah & energía & físico & min & estimado $\geq$30 & Parte 2\\
+Evidencia & RNF-08 & Nodo \texttt{metricas} + analizador & \texttt{metricas\_node} & todas & CSV & 30 CSV & \textcolor{red}{pend.}\\
+\bottomrule
+\end{tabular}}}
+
+\section{Diagramas en tamaño legible}
+\noindent La arquitectura (Fig.~\ref{fig:arq}) y la máquina de estados (Fig.~\ref{fig:fsm}) están en formato vectorial y se pueden ampliar sin pérdida. Contrato de \texttt{/rv/percepcion} (\texttt{Float32MultiArray}): 0 validez · 1 $y_c(0{,}45)$ · 2 offset · 3 ángulo · 4--6 $a,b,c$ · 7 n.º de líneas · 8 obstáculo · 9 distancia · 10 lateral · 11 área · 12 ms. Contrato de \texttt{/rv/referencia}: 0 $p_{ref}$ · 1 $v_{ref}$ · 2 estado · 3 $\omega$ de búsqueda.
+
+\section{Presupuesto detallado}
+\noindent Cotizaciones consultadas el 13/12/2026 en tiendas en línea (USD). Los ítems marcados «estimado» no tienen cotización y deben confirmarse en una tienda local de Guayaquil antes de la compra.\par\smallskip
+{\footnotesize
+\begin{tabular}{@{}rL{6.2cm}crrL{6cm}@{}}
+\toprule
+\# & Ítem & Cant. & P. unit. & Total & Proveedor de referencia\\\midrule
+1 & Raspberry Pi 4 Modelo B 4~GB (SC0194) & 1 & 75,00 & 75,00 & DigiKey\\
+2 & Módulo de cámara gran angular OV5647 5~MP (Seeed 114990838) & 1 & 36,09 & 36,09 & RobotShop\\
+3 & Kit chasis 2WD RoboMOD con 2 motorreductores 6~V 200~rpm & 1 & 19,95 & 19,95 & RobotShop\\
+4 & Driver de motores TB6612FNG (DFRobot DRI0044) & 1 & 5,60 & 5,60 & RobotShop\\
+5 & Celda Li-ion 18650 3,7~V 2,6~Ah (SparkFun 12895) & 2 & 10,79 & 21,58 & DigiKey\\
+6 & Portapilas 2$\times$18650 en serie con JST (Adeept, paquete de 2) & 1 & 10,39 & 10,39 & RobotShop\\
+7 & Regulador step-down 5~V/3~A para la Pi & 1 & 5,00 & 5,00 & estimado\\
+8 & Tarjeta microSD 32~GB clase 10 & 1 & 8,00 & 8,00 & estimado\\
+9 & Soporte de cámara impreso en 3D + tornillería & 1 & 5,00 & 5,00 & estimado\\
+10 & Cables, interruptor y conectores & 1 & 6,00 & 6,00 & estimado\\
+11 & Cargador de celdas 18650 & 1 & 8,00 & 8,00 & estimado\\\midrule
+ & \multicolumn{3}{r}{Subtotal de componentes} & 200,61 & \\
+ & \multicolumn{3}{r}{Envío e importación (25~\%, estimado)} & 50,15 & \\
+ & \multicolumn{3}{r}{Contingencia (10~\%)} & 20,06 & \\
+ & \multicolumn{3}{r}{\textbf{Costo total estimado}} & \textbf{270,82} & \\
+ & \multicolumn{3}{r}{Software (Ubuntu, ROS~2, Gazebo, OpenCV, Git)} & 0,00 & licencias libres\\\bottomrule
+\end{tabular}}
+
+\section{Evidencias de simulación}
+\begin{itemize}
+\item Repositorio: \pendiente{enlace con acceso para los docentes}. Video en Gazebo: \pendiente{enlace}.
+\item Pruebas unitarias: \texttt{python3 -m pytest -q ros2\_ws/src} $\to$ 15 pruebas aprobadas.
+\item Banco sintético: \texttt{resultados/banco\_lineas.csv}, \texttt{banco\_obstaculo.csv}, \texttt{resumen\_banco.json} (540 imágenes $\times$ 5 métodos de líneas y 540 $\times$ 3 de obstáculo = 4320 evaluaciones, semilla 7).
+\item Lazo cerrado sin Gazebo: 30 CSV en \texttt{resultados/lazo\_cerrado/}, un video MP4 por escenario y \texttt{lazo\_cerrado\_resumen.csv}.
+\item Gazebo: \pendiente{CSV en \texttt{resultados/gazebo/}, capturas de \texttt{/rv/imagen\_depuracion} y ganancias finales del PID si se cambiaron.}
+\end{itemize}
+
+\section{Cambios incorporados en cada hito}
+\begin{itemize}
+\item \textbf{Hito 1:} \pendiente{observaciones recibidas del docente y qué se cambió (o «no se entregó»).}
+\item \textbf{Hito 2:} \pendiente{ídem.}
+\item \textbf{Hito 3 (cambios internos documentados):} (1) el eje en curvas pasó del promedio en $y$ al desplazamiento por la normal (error en curvas de 3,1 a 1,1~cm); (2) se añadió un suavizado previo a HSV, con el que la detección con poca luz y ruido pasó del 89 al 100~\%; (3) la segmentación seleccionada pasó de top-hat a umbral adaptativo por la luz alta; (4) el margen lateral del rebase subió de 3 a 5~cm tras observar 1~cm de holgura.
+\end{itemize}
+
+\section{Declaración de aporte individual}
+\pendiente{Confirmar o editar el reparto; debe coincidir con el historial de commits.}\par\smallskip
+\begin{tabular}{@{}lL{12cm}@{}}
+\toprule
+Integrante & Aporte\\\midrule
+Pedro Gualoto & Secciones 1--5; modelo de cámara; configuración de Gazebo y de la cámara del URDF; repositorio y README; pruebas P1--P2.\\
+Jonathan Macas & Secciones 6--10; pipeline de percepción y banco de pruebas; nodo de percepción; pruebas P3, P5--P7.\\
+Nivaldo Cantos & Secciones 11--15; máquina de estados, PID y nodos de decisión, control y métricas; presupuesto; pruebas P4 y P8; video.\\
+\bottomrule
+\end{tabular}
+
+\end{document}
