@@ -1,0 +1,26 @@
+# Geometría de la pista para MEDIR (no se usa para navegar).
+# Valores de la guía: rectas de 3 m, curvas de 1 m de radio, 60 cm entre líneas.
+# IMPORTANTE: compruebe centro, orientación y sentido con el mundo SDF de
+# rv_gazebo (ros2_ws/src/rv_gazebo/worlds/...). Si la pista de Gazebo no es un
+# «estadio», ajuste herramientas/sintetico.py (funciones eje/lateral_mundo).
+pista:
+  tipo: estadio
+  recta_m: 3.0
+  radio_eje_m: 1.0
+  ancho_m: 0.60
+  ancho_linea_m: 0.03
+  centro_x: 0.0       # centro del estadio en el marco del mundo de Gazebo
+  centro_y: 0.0
+  yaw_deg: 0.0        # rotación de las rectas respecto del eje X del mundo
+  sentido: antihorario   # antihorario | horario
+obstaculo:
+  x: 0.0              # centro de la caja roja en el mundo (lado 0,10 m)
+  y: -1.0
+  lado_m: 0.10
+robot:
+  semiancho_m: 0.09
+  semilargo_m: 0.10
+criterios:
+  error_medio_max_pct: 5.0     # RNF-02
+  fps_min: 15.0                # RNF-01
+  deteccion_min_pct: 90.0      # RNF-03
