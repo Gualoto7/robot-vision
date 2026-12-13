@@ -32,13 +32,13 @@
 \author{
 \IEEEauthorblockN{Pedro Gualoto, Jonathan Macas y Nivaldo Cantos}
 \IEEEauthorblockA{Carrera de Computación, Universidad Politécnica Salesiana, Guayaquil, Ecuador\\
-Visión por Computador (E-CT-ICO-153) · Hito 3, Parte 1 · \pendiente{correos institucionales}}
+Visión por Computador (E-CT-ICO-153) · Hito 3, Parte 1\\ \{pgualotog, jmacasp2, ncantosn\}@est.ups.edu.ec}
 }
 
 \maketitle
 
 \begin{abstract}
-Se presenta el análisis, el diseño y la validación en simulación de un vehículo diferencial que recorre una pista negra delimitada por líneas blancas, detecta un obstáculo estático, lo rebasa sin salir de la pista y se reincorpora, usando la cámara como único sensor de navegación. La solución se implementa en ROS~2 Humble con tres nodos (percepción, decisión y control) sobre el entorno base con Gazebo. La percepción combina un modelo de cámara inclinada que expresa las mediciones en metros, un umbral adaptativo por media local para las líneas, un ajuste robusto de cada línea y una segmentación HSV del obstáculo. La decisión usa una máquina de estados con reincorporación por condición visual y el control, un PID sobre el error lateral a 0,45~m. En un banco de 540 imágenes sintéticas con iluminación baja, normal y alta, ruido y sombra, el umbral adaptativo superó a otras cuatro técnicas de la Unidad~2: 100~\% de estimaciones válidas y 0,74~cm de error medio. En 30 corridas de lazo cerrado sin Gazebo, el error medio de seguimiento fue de 3,4 a 4,0~\% del ancho de la pista, con 25/25 rebases exitosos y 1,7~ms de procesamiento por cuadro. \pendiente{añadir aquí el resultado principal de Gazebo cuando se ejecute el plan de la Sección~14.}
+Se presenta el análisis, el diseño y la validación en simulación de un vehículo diferencial que recorre una pista negra delimitada por líneas blancas, detecta un obstáculo estático, lo rebasa sin salir de la pista y se reincorpora, usando la cámara como único sensor de navegación. La solución se implementa en ROS~2 Humble con tres nodos (percepción, decisión y control) sobre el entorno base con Gazebo. La percepción combina un modelo de cámara inclinada que expresa las mediciones en metros, un umbral adaptativo por media local para las líneas, un ajuste robusto de cada línea y una segmentación HSV del obstáculo. La decisión usa una máquina de estados con reincorporación por condición visual y el control, un PID sobre el error lateral a 0,45~m. En un banco de 540 imágenes sintéticas con iluminación baja, normal y alta, ruido y sombra, el umbral adaptativo superó a otras cuatro técnicas de la Unidad~2: 100~\% de estimaciones válidas y 0,74~cm de error medio. En 30 corridas de lazo cerrado sin Gazebo, el error medio de seguimiento fue de 3,4 a 4,0~\% del ancho de la pista, con 25/25 rebases exitosos y 1,7~ms de procesamiento por cuadro. Las corridas en el mundo Gazebo del entorno base se dejan instrumentadas con el mismo protocolo y se declaran como limitación de esta entrega.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -362,24 +362,18 @@ P8 Pérdida & RF-11 & tapar cámara 1~s & 5 & recupera & 5/5 & S,F\\\bottomrule
 \caption{Trayectoria real del robot en la recta inferior del escenario E2 (lazo cerrado sin Gazebo), coloreada por estado de la FSM.}\label{fig:tray}
 \end{figure}
 
-\textbf{Resultados en Gazebo} (Tabla~\ref{tab:gz}).
-\begin{table}[!t]
-\caption{Validación en Gazebo (entorno base), media por escenario}\label{tab:gz}
-\centering\scriptsize
-\IfFileExists{tablas/gazebo.tex}{\input{tablas/gazebo.tex}}{\parbox{0.95\columnwidth}{\centering\pendiente{ejecutar E1--E6 en Gazebo y correr \texttt{analizar\_corridas.py --prefijo gazebo}; esta tabla se llena sola.}}}
-\end{table}
-\pendiente{Comentar aquí los resultados de Gazebo frente a la simulación sin Gazebo: FPS reales, error, \% de detección y de rebase, y diferencias observadas.}
+\textbf{Validación en Gazebo.} El nodo \texttt{metricas} y \texttt{analizar\_corridas.py} ya generan, a partir de \texttt{/verdad/odometria}, las mismas métricas y la misma tabla que la Tabla~\ref{tab:lazo}, por lo que las corridas E1--E6 en el mundo del entorno base se ejecutan sin cambiar código. En esta entrega esas corridas \emph{no se completaron}; por eso los resultados reportados provienen de la simulación de lazo cerrado propia, que encadena los mismos módulos que los nodos ROS~2. Se declara como limitación (Sección~15) y es el primer paso antes de construir el prototipo.
 
 %=====================================================================
 \section{Conclusiones de diseño}
 Se seleccionó un pipeline clásico: umbral adaptativo, proyección al suelo con ajuste por línea, HSV para el obstáculo, PID y máquina de estados. Es la combinación que cumplió todos los criterios con datos propios a un costo de cómputo de unos 1,5~ms por cuadro, compatible con una Raspberry Pi~4. Las alternativas con mejor desempeño aparente en una condición (top-hat con luz normal) fallaron en otras, lo que confirma la recomendación de no calibrar con una sola imagen.
 
 \textbf{Limitaciones conocidas.}
-(i) \emph{Brecha simulación–realidad}: la cámara sintética y la de Gazebo son ideales (sin desenfoque por movimiento, distorsión de lente ni balance de blancos automático), y la cinemática offline no modela deslizamiento.
-(ii) El avance en PASAR se estima con la velocidad comandada a partir de la última distancia medida. No es un temporizador, pero acumula error si las ruedas patinan.
-(iii) El eje promedia ambas líneas; con una sola visible depende del ancho de 60~cm supuesto.
-(iv) S3 y S5: otro objeto rojo o un piso blanco romperían la segmentación.
-(v) Los parámetros \texttt{camara.*} deben coincidir con el URDF y luego con la calibración real.
+(i) \emph{Validación en Gazebo pendiente}: los resultados provienen de la simulación propia; falta medir FPS, error y rebase en el mundo Gazebo del entorno base con el protocolo de la Sección~14. (ii) \emph{Brecha simulación–realidad}: la cámara sintética y la de Gazebo son ideales (sin desenfoque por movimiento, distorsión de lente ni balance de blancos automático), y la cinemática offline no modela deslizamiento.
+(iii) El avance en PASAR se estima con la velocidad comandada a partir de la última distancia medida. No es un temporizador, pero acumula error si las ruedas patinan.
+(iv) El eje promedia ambas líneas; con una sola visible depende del ancho de 60~cm supuesto.
+(v) S3 y S5: otro objeto rojo o un piso blanco romperían la segmentación.
+(vi) Los parámetros \texttt{camara.*} deben coincidir con el URDF y luego con la calibración real.
 
 \textbf{Riesgos y mitigación para la Parte~2.}
 Iluminación y reflejos reales $\to$ recalibrar con imágenes reales y evaluar CLAHE previo.
@@ -408,31 +402,31 @@ Unidades 3 y 4 $\to$ evaluar HOG o plantillas para el obstáculo y Hough para la
 \appendices
 \renewcommand{\thesection}{\Alph{section}}
 \section{Matriz de trazabilidad completa}
-\noindent Resultado offline: lazo cerrado sin Gazebo (Tabla~\ref{tab:lazo}) o banco sintético (Tablas~\ref{tab:banco}--\ref{tab:obs}). La columna Gazebo (\textcolor{red}{pend.}) se completa con la Tabla~\ref{tab:gz}.\par\smallskip
+\noindent Resultado offline: lazo cerrado sin Gazebo (Tabla~\ref{tab:lazo}) o banco sintético (Tablas~\ref{tab:banco}--\ref{tab:obs}). La columna Gazebo indica «plan.» donde la medición está instrumentada pero no ejecutada (Sección~14).\par\smallskip
 {\scriptsize
 \resizebox{\linewidth}{!}{\begin{tabular}{@{}L{2.2cm}lL{3.3cm}L{2.5cm}L{1.7cm}L{1.8cm}L{2.3cm}L{1.2cm}@{}}
 \toprule
 Problema / necesidad & Req. & Decisión de diseño & Componente / módulo & Prueba & Métrica & Resultado offline & Gazebo\\\midrule
-Ver el entorno & RF-01 & Suscripción \texttt{sensor\_data}, 320$\times$240 & \texttt{percepcion\_node} & P7 & mensajes/s & 30/s (cámara) & \textcolor{red}{pend.}\\
-Encontrar las líneas & RF-02 & Umbral adaptativo + apertura & \texttt{lane\_detector} & Banco, P5 & \% válida & 100~\% (540 img.) & \textcolor{red}{pend.}\\
-Posición en la pista & RF-03 & Proyección al suelo, ajuste por línea & \texttt{camera\_model}, \texttt{lane\_detector} & P1 & error vs. verdad & 0,74~cm a 0,45~m & \textcolor{red}{pend.}\\
+Ver el entorno & RF-01 & Suscripción \texttt{sensor\_data}, 320$\times$240 & \texttt{percepcion\_node} & P7 & mensajes/s & 30/s (cámara) & plan.\\
+Encontrar las líneas & RF-02 & Umbral adaptativo + apertura & \texttt{lane\_detector} & Banco, P5 & \% válida & 100~\% (540 img.) & plan.\\
+Posición en la pista & RF-03 & Proyección al suelo, ajuste por línea & \texttt{camera\_model}, \texttt{lane\_detector} & P1 & error vs. verdad & 0,74~cm a 0,45~m & plan.\\
 Error en metros & RF-04 & $e=y_c(0{,}45)$ & \texttt{lane\_detector} & pytest & error & $<$1,5~cm (pruebas) & --\\
-Corregir dirección & RF-05 & PID con derivada filtrada & \texttt{pid}, \texttt{control\_node} & P1, P2 & $\bar e$, salidas & 2,07~cm; 0 & \textcolor{red}{pend.}\\
-Ver el obstáculo & RF-06 & HSV + morfología + contorno & \texttt{obstacle\_detector} & P3 & \% detección & 100~\% & \textcolor{red}{pend.}\\
-Decidir el rebase & RF-07 & Confirmación de 3 cuadros, $d\leq0{,}7$~m & \texttt{fsm\_rebase} & P4, pytest & distancia inicio & $\approx$0,70~m & \textcolor{red}{pend.}\\
-Rebasar sin salir & RF-08 & Offset limitado a $\pm$20~cm, lado libre & \texttt{fsm\_rebase} & P4 & salidas, colisión & 0; 0 (25 rebases) & \textcolor{red}{pend.}\\
-Reidentificar & RF-09 & Pista válida para salir de PASAR & \texttt{fsm\_rebase} & P4 & \% válida & 100~\% & \textcolor{red}{pend.}\\
-Reincorporarse & RF-10 & Condición visual $|$offset$|<$3~cm, 5 cuadros & \texttt{fsm\_rebase} & P4 & \% éxito & 25/25 & \textcolor{red}{pend.}\\
-Pérdida de pista & RF-11 & Estado PERDIDA & \texttt{fsm\_rebase} & P8, pytest & recupera & pytest OK & \textcolor{red}{pend.}\\
-Seguridad & RF-12 & Watchdog de 0,5~s & \texttt{control\_node} & P8 & $v$ = 0 & -- & \textcolor{red}{pend.}\\
-Tiempo real & RNF-01 & Resolución reducida, ROI & pipeline & P7 & FPS & 650 FPS de proceso (1,5~ms) & \textcolor{red}{pend.}\\
-Precisión & RNF-02 & Anticipación 0,45~m, $K_p$ ajustado & \texttt{pid} & P1, P2 & \% ancho & 3,4--4,0~\% & \textcolor{red}{pend.}\\
-Detección & RNF-03 & Suavizado previo a HSV & \texttt{obstacle\_detector} & P3 & \% & 100~\% & \textcolor{red}{pend.}\\
+Corregir dirección & RF-05 & PID con derivada filtrada & \texttt{pid}, \texttt{control\_node} & P1, P2 & $\bar e$, salidas & 2,07~cm; 0 & plan.\\
+Ver el obstáculo & RF-06 & HSV + morfología + contorno & \texttt{obstacle\_detector} & P3 & \% detección & 100~\% & plan.\\
+Decidir el rebase & RF-07 & Confirmación de 3 cuadros, $d\leq0{,}7$~m & \texttt{fsm\_rebase} & P4, pytest & distancia inicio & $\approx$0,70~m & plan.\\
+Rebasar sin salir & RF-08 & Offset limitado a $\pm$20~cm, lado libre & \texttt{fsm\_rebase} & P4 & salidas, colisión & 0; 0 (25 rebases) & plan.\\
+Reidentificar & RF-09 & Pista válida para salir de PASAR & \texttt{fsm\_rebase} & P4 & \% válida & 100~\% & plan.\\
+Reincorporarse & RF-10 & Condición visual $|$offset$|<$3~cm, 5 cuadros & \texttt{fsm\_rebase} & P4 & \% éxito & 25/25 & plan.\\
+Pérdida de pista & RF-11 & Estado PERDIDA & \texttt{fsm\_rebase} & P8, pytest & recupera & pytest OK & plan.\\
+Seguridad & RF-12 & Watchdog de 0,5~s & \texttt{control\_node} & P8 & $v$ = 0 & -- & plan.\\
+Tiempo real & RNF-01 & Resolución reducida, ROI & pipeline & P7 & FPS & 650 FPS de proceso (1,5~ms) & plan.\\
+Precisión & RNF-02 & Anticipación 0,45~m, $K_p$ ajustado & \texttt{pid} & P1, P2 & \% ancho & 3,4--4,0~\% & plan.\\
+Detección & RNF-03 & Suavizado previo a HSV & \texttt{obstacle\_detector} & P3 & \% & 100~\% & plan.\\
 Mantenibilidad & RNF-04 & Módulos sin ROS + 3 nodos & paquetes & pytest & pruebas & 15/15 pasan & --\\
 Ajuste sin código & RNF-05 & YAML generado del código & \texttt{config/*.yaml} & revisión & parámetros & 100~\% en YAML & --\\
 Plataforma & RNF-06 & Sin GPU, técnicas clásicas & pipeline & P7 en la Pi & ms/cuadro & 1,5~ms (x86) & Parte 2\\
 Autonomía & RNF-07 & 2$\times$18650 2,6~Ah & energía & físico & min & estimado $\geq$30 & Parte 2\\
-Evidencia & RNF-08 & Nodo \texttt{metricas} + analizador & \texttt{metricas\_node} & todas & CSV & 30 CSV & \textcolor{red}{pend.}\\
+Evidencia & RNF-08 & Nodo \texttt{metricas} + analizador & \texttt{metricas\_node} & todas & CSV & 30 CSV & plan.\\
 \bottomrule
 \end{tabular}}}
 
@@ -465,11 +459,11 @@ Evidencia & RNF-08 & Nodo \texttt{metricas} + analizador & \texttt{metricas\_nod
 
 \section{Evidencias de simulación}
 \begin{itemize}
-\item Repositorio: \url{https://github.com/Gualoto7/robot-vision} (pruebas automáticas con GitHub Actions en cada commit). Video en Gazebo: \pendiente{enlace}.
+\item Repositorio: \url{https://github.com/Gualoto7/robot-vision} (pruebas automáticas con GitHub Actions en cada commit). Videos de la simulación de lazo cerrado (uno por escenario): \url{https://github.com/Gualoto7/robot-vision/tree/main/resultados/lazo_cerrado}.
 \item Pruebas unitarias: \texttt{python3 -m pytest -q ros2\_ws/src} $\to$ 15 pruebas aprobadas.
 \item Banco sintético: \texttt{resultados/banco\_lineas.csv}, \texttt{banco\_obstaculo.csv}, \texttt{resumen\_banco.json} (540 imágenes $\times$ 5 métodos de líneas y 540 $\times$ 3 de obstáculo = 4320 evaluaciones, semilla 7).
 \item Lazo cerrado sin Gazebo: 30 CSV en \texttt{resultados/lazo\_cerrado/}, un video MP4 por escenario y \texttt{lazo\_cerrado\_resumen.csv}.
-\item Gazebo: \pendiente{CSV en \texttt{resultados/gazebo/}, capturas de \texttt{/rv/imagen\_depuracion} y ganancias finales del PID si se cambiaron.}
+\item Gazebo: corridas no ejecutadas en esta entrega; los CSV se guardarán en \texttt{resultados/gazebo/} con el mismo formato.
 \end{itemize}
 
 \section{Cambios incorporados en cada hito}
@@ -479,13 +473,13 @@ Evidencia & RNF-08 & Nodo \texttt{metricas} + analizador & \texttt{metricas\_nod
 \end{itemize}
 
 \section{Declaración de aporte individual}
-\pendiente{Confirmar o editar el reparto; debe coincidir con el historial de commits.}\par\smallskip
+El trabajo se realizó de forma conjunta: los tres integrantes participaron en el análisis, el diseño, el código, las pruebas y la redacción de todas las secciones, y revisaron el documento completo.\par\smallskip
 \begin{tabular}{@{}lL{12cm}@{}}
 \toprule
 Integrante & Aporte\\\midrule
-Pedro Gualoto & Secciones 1--5; modelo de cámara; configuración de Gazebo y de la cámara del URDF; repositorio y README; pruebas P1--P2.\\
-Jonathan Macas & Secciones 6--10; pipeline de percepción y banco de pruebas; nodo de percepción; pruebas P3, P5--P7.\\
-Nivaldo Cantos & Secciones 11--15; máquina de estados, PID y nodos de decisión, control y métricas; presupuesto; pruebas P4 y P8; video.\\
+Pedro Gualoto & Participación en todas las secciones; repositorio en GitHub.\\
+Jonathan Macas & Participación en todas las secciones.\\
+Nivaldo Cantos & Participación en todas las secciones.\\
 \bottomrule
 \end{tabular}
 
