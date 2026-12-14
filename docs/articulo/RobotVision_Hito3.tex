@@ -38,7 +38,7 @@ Visión por Computador (E-CT-ICO-153) · Hito 3, Parte 1\\ \{pgualotog, jmacasp2
 \maketitle
 
 \begin{abstract}
-Se presenta el análisis, el diseño y la validación en simulación de un vehículo diferencial que recorre una pista negra delimitada por líneas blancas, detecta un obstáculo estático, lo rebasa sin salir de la pista y se reincorpora, usando la cámara como único sensor de navegación. La solución se implementa en ROS~2 Humble con tres nodos (percepción, decisión y control) sobre el entorno base con Gazebo. La percepción combina un modelo de cámara inclinada que expresa las mediciones en metros, un umbral adaptativo por media local para las líneas, un ajuste robusto de cada línea y una segmentación HSV del obstáculo. La decisión usa una máquina de estados con reincorporación por condición visual y el control, un PID sobre el error lateral a 0,45~m. En un banco de 540 imágenes sintéticas con iluminación baja, normal y alta, ruido y sombra, el umbral adaptativo superó a otras cuatro técnicas de la Unidad~2: 100~\% de estimaciones válidas y 0,74~cm de error medio. En 30 corridas de lazo cerrado sin Gazebo, el error medio de seguimiento fue de 3,4 a 4,0~\% del ancho de la pista, con 25/25 rebases exitosos y 1,7~ms de procesamiento por cuadro. Las corridas en Gazebo no pudieron ejecutarse porque el equipo no dispuso del entorno base (\texttt{robot-vision-entorno.zip}); quedan instrumentadas con el mismo protocolo y se declaran como limitación.
+Se presenta el análisis, el diseño y la validación en simulación de un vehículo diferencial que recorre una pista negra delimitada por líneas blancas, detecta un obstáculo estático, lo rebasa sin salir de la pista y se reincorpora, usando la cámara como único sensor de navegación. La solución se implementa en ROS~2 Humble con tres nodos (percepción, decisión y control) sobre el entorno base con Gazebo, cuya cámara genérica se reemplazó por la del diseño (25~cm, 25°, HFOV 90°). La percepción combina un modelo de cámara inclinada que expresa las mediciones en metros, un umbral adaptativo por media local para las líneas, un ajuste robusto de cada línea y una segmentación HSV del obstáculo. La decisión usa una máquina de estados con reincorporación por condición visual y el control, un PID sobre el error lateral a 0,45~m. En un banco de imágenes sintéticas con la geometría de la pista del entorno base, con iluminación baja, normal y alta, ruido y sombra, el umbral adaptativo logró 100~\% de estimaciones válidas y 0,63~cm de error medio, y fue la única de cinco técnicas de la Unidad~2 que mantuvo el 100~\% también con un piso exterior gris. En 30 corridas de lazo cerrado sin Gazebo, el error medio de seguimiento fue de 3,3 a 4,3~\% del ancho de la pista, con 25/25 rebases exitosos y unos 2~ms de procesamiento por cuadro. El entorno base se obtuvo al final del plazo: el repositorio ya lo integra (cámara del diseño en el modelo del vehículo y un lanzador que arranca la simulación y los nodos), pero las corridas en Gazebo no alcanzaron a ejecutarse y se declaran como limitación.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -53,7 +53,7 @@ visión por computador, vehículo autónomo, ROS 2, Gazebo, OpenCV, seguimiento 
 
 \textbf{Alcance.} \emph{Incluye:} seguimiento en rectas de 3~m y curvas de 1~m de radio con 60~cm entre líneas; un obstáculo (caja roja de 10~cm) por vuelta; iluminación baja, normal y alta; registro de métricas. \emph{No incluye:} obstáculos móviles, varios obstáculos simultáneos, cruces, señales de tránsito ni marcha atrás.
 
-\textbf{Entradas:} imagen RGB de \texttt{/camera/image\_raw} a 30~Hz. \textbf{Salidas:} velocidades lineal y angular en \texttt{/cmd\_vel}, estado de la maniobra en \texttt{/rv/estado} y una imagen anotada para depuración. \textbf{Condiciones de operación:} 0,12 a 0,18~m/s; pista de fondo negro con líneas blancas de unos 3~cm; obstáculo de color conocido; la odometría de verdad (\texttt{/verdad/odometria}) se usa solo para medir.
+\textbf{Entradas:} imagen RGB de \texttt{/camera/image\_raw} a 30~Hz. \textbf{Salidas:} velocidades lineal y angular en \texttt{/cmd\_vel}, estado de la maniobra en \texttt{/rv/estado} y una imagen anotada para depuración. \textbf{Condiciones de operación:} 0,12 a 0,18~m/s; pista de fondo negro con líneas blancas de 2,5~cm y 60~cm entre centros (mundo \texttt{pista\_ovalada} del entorno base); obstáculo de color conocido; la odometría de verdad (\texttt{/verdad/odometria}) se usa solo para medir.
 
 %=====================================================================
 \section{Requisitos funcionales}
@@ -107,9 +107,9 @@ RNF-08 & Registro de métricas & -- & CSV por corrida (nodo \texttt{metricas}) y
 \begin{itemize}
 \item \textbf{R1, cámara única:} ningún otro sensor del entorno (LiDAR, ultrasonido, IR, sensores de línea). \texttt{/verdad/odometria} solo se lee en el nodo de métricas. Durante la fase PASAR, el avance se estima integrando la velocidad \emph{comandada}, no con un sensor.
 \item \textbf{R2, cómputo:} un computador embebido sin GPU; de ahí la resolución de 320$\times$240 y las técnicas clásicas.
-\item \textbf{R3, resolución y campo:} cámara a 0,25~m de altura, inclinada 25° y con HFOV de 90°. Se ve el suelo desde 0,21~m; las dos líneas aparecen completas a partir de unos 0,33~m (Sección~6).
+\item \textbf{R3, resolución y campo:} 320$\times$240 a 30~Hz. La cámara genérica del entorno base (15~cm, 30°, HFOV 60°) solo ve las dos líneas a partir de 0,63~m; el diseño la cambia en \texttt{rv\_description/models/rv\_vehiculo/model.sdf} a 0,25~m de altura, 25° de inclinación y HFOV de 90° (con el mástil elevado), con lo que se ve el suelo desde 0,21~m y ambas líneas desde 0,31~m (Sección~6).
 \item \textbf{R4, presupuesto:} prototipo por debajo de 300~USD (Sección~13).
-\item \textbf{R5, energía y dimensiones:} batería de 2 celdas 18650; robot de unos 20$\times$18~cm, más estrecho que la pista para que el rebase sea viable: $2\cdot9 + 10 + 2\cdot5 = 38 \leq 60$~cm.
+\item \textbf{R5, energía y dimensiones:} batería de 2 celdas 18650; vehículo del entorno base de 20$\times$16,5~cm, más estrecho que el carril para que el rebase sea viable: $2\cdot8{,}5 + 10 + 2\cdot5 = 37 \leq 57{,}5$~cm entre bordes interiores.
 \item \textbf{R6, plazo y entorno:} Ubuntu 22.04, ROS~2 Humble y Gazebo Fortress del entorno base.
 \end{itemize}
 
@@ -120,7 +120,7 @@ Cada supuesto se comprueba con una prueba (P\textit{n}, Sección~14):
 \textbf{S2}, iluminación de baja a alta sin reflejos especulares fuertes (P5);
 \textbf{S3}, obstáculo rojo saturado, el único objeto rojo de la escena (P3; falsos positivos en E1);
 \textbf{S4}, obstáculo estático y con espacio libre a un lado: holgura $\geq$19~cm (P4);
-\textbf{S5}, el piso exterior es más claro que la pista pero distinto de las líneas (P1; se contrasta con el mundo de Gazebo);
+\textbf{S5}, todo el plano es negro y por encima del horizonte solo se ve el fondo gris, como en la textura del entorno base (\texttt{generar\_pista.py}); como una pista física puede tener un piso exterior más claro, se probó también un piso gris (Sección~6);
 \textbf{S6}, la cámara del URDF coincide con los parámetros \texttt{camara.*} del YAML (verificación con \texttt{rqt\_image\_view} y una medida conocida).
 
 %=====================================================================
@@ -134,9 +134,9 @@ La Tabla~\ref{tab:alt} resume, para cada decisión, las alternativas comparadas 
 \toprule
 Decisión & Alternativa & P & R & C & L & D & M & \$ & Rst & Evidencia y justificación\\\midrule
 \multirow{6}{*}{Detección de líneas} & Umbral fijo & + & -- & ++ & ++ & ++ & ++ & ++ & + & 0~\% válido con poca luz (Tabla~\ref{tab:banco})\\
- & Otsu / CLAHE + Otsu & -- & $\circ$ & ++ & ++ & ++ & ++ & ++ & + & Error de 5,3 / 5,8~cm\\
- & Top-hat + Otsu & ++ & $\circ$ & + & + & + & + & ++ & + & 0,70~cm, pero 68~\% válido con luz alta\\
- & \textbf{Umbral adaptativo} & ++ & ++ & + & + & ++ & ++ & ++ & ++ & 100~\% válido; 0,74~cm; 1,15~ms\\
+ & Otsu / CLAHE + Otsu & + & $\circ$ & ++ & ++ & ++ & ++ & ++ & + & 0,6~cm con piso negro; 5,3 / 5,8~cm con piso gris\\
+ & Top-hat + Otsu & ++ & $\circ$ & + & + & + & + & ++ & + & 0,6~cm; 68~\% válido con luz alta y piso gris\\
+ & \textbf{Umbral adaptativo} & ++ & ++ & + & + & ++ & ++ & ++ & ++ & 100~\% válido en ambos pisos; 0,63~cm; 1,5~ms\\
  & Canny + Hough & + & $\circ$ & $\circ$ & + & + & + & ++ & + & Segmentos rectos: modela mal curvas de 1~m\\
  & Segmentación con aprendizaje & ++ & + & -- & -- & -- & $\circ$ & $\circ$ & -- & Requiere datos etiquetados y GPU\\\midrule
 \multirow{3}{*}{Trayectoria} & Centroide por filas & $\circ$ & $\circ$ & ++ & ++ & ++ & ++ & ++ & ++ & Sesgo en curvas (línea interior casi horizontal)\\
@@ -145,9 +145,9 @@ Decisión & Alternativa & P & R & C & L & D & M & \$ & Rst & Evidencia y justifi
 \multirow{3}{*}{Control} & Proporcional & + & $\circ$ & ++ & ++ & ++ & ++ & ++ & ++ & Error estacionario en curvas\\
  & \textbf{PID con derivada filtrada} & ++ & + & ++ & ++ & + & + & ++ & ++ & 2,0--2,4~cm en lazo cerrado (Tabla~\ref{tab:lazo})\\
  & Basado en estados (bang-bang) & -- & + & ++ & ++ & ++ & + & ++ & ++ & Oscilación, no es suave\\\midrule
-\multirow{5}{*}{Obstáculo} & \textbf{Umbral HSV + contornos} & ++ & ++ & ++ & ++ & ++ & ++ & ++ & ++ & 100~\% / 0~\% FP; 0,44~ms (Tabla~\ref{tab:obs})\\
- & Dominancia del canal R & ++ & ++ & + & + & ++ & ++ & ++ & ++ & 100~\% / 0~\% FP; 0,65~ms\\
- & Banda en gris & -- & -- & ++ & ++ & ++ & ++ & ++ & ++ & 100~\% de falsos positivos con el piso\\
+\multirow{5}{*}{Obstáculo} & \textbf{Umbral HSV + contornos} & ++ & ++ & ++ & ++ & ++ & ++ & ++ & ++ & 100~\% / 0~\% FP; 0,46~ms (Tabla~\ref{tab:obs})\\
+ & Dominancia del canal R & ++ & ++ & + & + & ++ & ++ & ++ & ++ & 100~\% / 0~\% FP; 0,51~ms\\
+ & Banda en gris & -- & -- & ++ & ++ & ++ & ++ & ++ & ++ & 91~\% de falsos positivos (fondo gris)\\
  & HOG + clasificador (U3) & + & + & $\circ$ & $\circ$ & $\circ$ & $\circ$ & ++ & + & Innecesario para un color conocido; Parte~2\\
  & Detector de objetos (U4) & ++ & ++ & -- & -- & -- & $\circ$ & ++ & -- & Requiere GPU para $\geq$15 FPS\\\midrule
 \multirow{3}{*}{Rebase} & Secuencia temporal & $\circ$ & -- & ++ & ++ & ++ & + & ++ & + & Frágil ante cambios de velocidad\\
@@ -159,35 +159,35 @@ Decisión & Alternativa & P & R & C & L & D & M & \$ & Rst & Evidencia y justifi
 \end{tabular}
 \end{table*}
 
-\textbf{Geometría de la cámara} (Unidad~1). Con el modelo pinhole inclinado de la Sección~8 se compararon cinco geometrías (Tabla~\ref{tab:cam}). Se buscaba ver ambas líneas (0,66~m entre centros) lo más cerca posible, conservar una fila útil a 0,85~m y no desperdiciar la imagen por encima del horizonte. Con 0,25~m, 25° y 90° se ven ambas líneas desde 0,33~m; a la distancia de anticipación (0,45~m) el ancho visible es de 0,88~m, que admite desplazamientos de $\pm$11~cm sin perder ninguna línea, con una resolución lateral de 0,5~cm/px a 0,85~m.
+\textbf{Geometría de la cámara} (Unidad~1). Con el modelo pinhole inclinado de la Sección~8 se compararon cinco geometrías (Tabla~\ref{tab:cam}). Se buscaba ver ambas líneas (0,625~m de borde exterior a borde exterior) lo más cerca posible, conservar una fila útil a 0,85~m y no desperdiciar la imagen por encima del horizonte. Con 0,25~m, 25° y 90° se ven ambas líneas (0,625~m de borde a borde) desde 0,31~m, frente a 0,63~m con la cámara genérica; a la distancia de anticipación (0,45~m) el ancho visible es de 0,88~m, que admite desplazamientos de $\pm$13~cm sin perder ninguna línea, con una resolución lateral de 0,5~cm/px a 0,85~m.
 
 \begin{table}[!t]
-\caption{Geometrías de cámara evaluadas (320$\times$240)}\label{tab:cam}
+\caption{Geometrías de cámara evaluadas (320$\times$240); la primera es la genérica del entorno base}\label{tab:cam}
 \centering\scriptsize
 \resizebox{\linewidth}{!}{\begin{tabular}{@{}cccrrrrr@{}}
 \toprule
 $h$ (m) & $\theta$ (°) & HFOV & $x_{min}$ (m) & Ancho inf. (m) & 2 líneas desde & cm/px a 0,85 & Horiz. (fila)\\\midrule
-0,15 & 30 & 62 & 0,19 & 0,20 & 0,63 & 0,28 & fuera\\
-0,20 & 35 & 80 & 0,17 & 0,31 & 0,42 & 0,39 & fuera\\
-0,20 & 25 & 80 & 0,21 & 0,34 & 0,42 & 0,41 & 31\\
-0,20 & 20 & 90 & 0,21 & 0,38 & 0,36 & 0,49 & 62\\
-\textbf{0,25} & \textbf{25} & \textbf{90} & 0,21 & 0,46 & \textbf{0,33} & 0,50 & 45\\\bottomrule
+0,15 & 30 & 60 & 0,20 & 0,20 & 0,63 & 0,26 & fuera\\
+0,20 & 35 & 80 & 0,17 & 0,31 & 0,40 & 0,39 & fuera\\
+0,20 & 25 & 80 & 0,21 & 0,34 & 0,40 & 0,41 & 31\\
+0,20 & 20 & 90 & 0,21 & 0,38 & 0,34 & 0,49 & 62\\
+\textbf{0,25} & \textbf{25} & \textbf{90} & 0,21 & 0,46 & \textbf{0,31} & 0,50 & 45\\\bottomrule
 \end{tabular}}
 \end{table}
 
-\textbf{Método de evaluación.} Para obtener datos propios antes de Gazebo se construyó un generador de imágenes sintéticas que usa el mismo modelo de cámara que el nodo de percepción y conoce la verdad de terreno (posición del eje y del obstáculo). Cada técnica se evaluó en 540 imágenes: 3 iluminaciones (ganancia 0,35; 1,0; 1,45 con saturación) $\times$ 3 niveles de ruido gaussiano ($\sigma$ = 0, 10, 25) $\times$ con o sin sombra lateral $\times$ recta o curva $\times$ 15 poses aleatorias (desplazamiento de $\pm$12~cm y ángulo de $\pm$14°). Se midió el error del eje estimado a 0,45~m.
+\textbf{Método de evaluación.} Para obtener datos propios antes de Gazebo se construyó un generador de imágenes sintéticas que usa el mismo modelo de cámara que el nodo de percepción y conoce la verdad de terreno (posición del eje y del obstáculo). El generador reproduce la geometría del entorno base (líneas de 2,5~cm a 60~cm entre centros, fondo negro). Cada técnica se evaluó en 540 imágenes con ese piso negro y en otras 540 con un piso exterior gris (prueba de estrés pensando en la pista física): 3 iluminaciones (ganancia 0,35; 1,0; 1,45 con saturación) $\times$ 3 niveles de ruido gaussiano ($\sigma$ = 0, 10, 25) $\times$ con o sin sombra lateral $\times$ recta o curva $\times$ 15 poses aleatorias (desplazamiento de $\pm$12~cm y ángulo de $\pm$14°). Se midió el error del eje estimado a 0,45~m.
 
 \begin{table}[!t]
-\caption{Segmentación de líneas (técnicas de la Unidad 2), 540 imágenes}\label{tab:banco}
+\caption{Segmentación de líneas (técnicas de la Unidad 2), 540 imágenes por piso}\label{tab:banco}
 \centering\scriptsize
 \input{tablas/banco_lineas.tex}
 \end{table}
 
-\textbf{Detección de líneas} (Tabla~\ref{tab:banco}). El \emph{umbral fijo} falla con poca luz (0~\% válido). \emph{Otsu} y \emph{CLAHE+Otsu} tienen errores de 5 a 6~cm: con tres niveles de gris (pista, piso y líneas), el umbral global tiende a separar la pista del piso y no las líneas. El \emph{top-hat} morfológico es preciso, pero pierde el 32~\% de los cuadros con luz alta, cuando el piso se satura junto a la línea. El \emph{umbral adaptativo por media local} (bloque de 31~px, $C=-12$) fue el único con 100~\% de cuadros válidos en todas las condiciones: 95,6~\% de estimaciones con error $\leq$3~cm y 1,15~ms por cuadro. \textbf{Se selecciona el umbral adaptativo.} Canny+Hough se descartó en el análisis: modela las curvas de 1~m de radio con segmentos rectos y es más sensible al ruido. Queda como técnica de la Unidad~4 para evaluar en la Parte~2.
+\textbf{Detección de líneas} (Tabla~\ref{tab:banco}). Con el piso negro del entorno base, Otsu, CLAHE+Otsu, top-hat y el umbral adaptativo son equivalentes (100~\% de cuadros válidos y 0,5 a 0,6~cm de error); solo el \emph{umbral fijo} falla, pues con poca luz pierde todos los cuadros. La prueba de estrés con piso gris sí los separa: con tres niveles de gris (pista, piso y líneas), el umbral global de Otsu tiende a separar la pista del piso y no las líneas (5 a 6~cm de error), y el top-hat pierde el 32~\% de los cuadros con luz alta, cuando el piso se satura junto a la línea. El \emph{umbral adaptativo por media local} (bloque de 31~px, $C=-12$) es el único con 100~\% de cuadros válidos en ambos pisos y las tres iluminaciones, con 1,5~ms por cuadro. \textbf{Se selecciona el umbral adaptativo}: rinde igual que los mejores en la simulación y es el más robusto ante el piso de la pista física. Canny+Hough se descartó en el análisis: modela las curvas de 1~m de radio con segmentos rectos y es más sensible al ruido. Queda como técnica de la Unidad~4 para evaluar en la Parte~2.
 
 \textbf{Estimación de la trayectoria.} (a) Centroide de la máscara por filas: es simple, pero en curvas la línea interior se vuelve casi horizontal y desplaza el centroide. (b) Punto de fuga: supone líneas rectas. (c) Proyección al suelo (equivalente a la vista de pájaro) con un ajuste por línea. Se eligió (c): cada candidato se proyecta al suelo con el modelo de cámara, se asigna a la línea izquierda o derecha según la predicción del cuadro anterior y cada línea se ajusta con $y=a+bx+cx^2$. El eje se obtiene desplazando cada línea media separación \emph{a lo largo de su normal}, lo que también es exacto en curvas. En la primera versión el eje se calculaba como promedio en $y$ de ambas líneas y daba 3~cm de error en curvas; con el desplazamiento normal bajó a 1,1~cm.
 
-\textbf{Detección del obstáculo} (Tabla~\ref{tab:obs}). Tras un suavizado gaussiano de 5$\times$5, que corrigió los fallos de HSV con poca luz y ruido $\sigma=25$, tanto HSV como la dominancia del canal R detectan el 100~\% sin falsos positivos. La banda en gris confunde el piso con el obstáculo (100~\% de falsos positivos). \textbf{Se selecciona HSV}: el tono es poco sensible al brillo, cuesta 0,44~ms y sus umbrales son interpretables. Los descriptores HOG o la correspondencia de plantillas (Unidades 3 y 4) quedan para la Parte~2.
+\textbf{Detección del obstáculo} (Tabla~\ref{tab:obs}). Tras un suavizado gaussiano de 5$\times$5, que corrigió los fallos de HSV con poca luz y ruido $\sigma=25$, tanto HSV como la dominancia del canal R detectan el 100~\% sin falsos positivos y estiman la distancia con 1~cm de error. La banda en gris confunde con el obstáculo el fondo gris por encima del horizonte (91~\% de falsos positivos). \textbf{Se selecciona HSV}: el tono es poco sensible al brillo, cuesta 0,46~ms y sus umbrales son interpretables. Los descriptores HOG o la correspondencia de plantillas (Unidades 3 y 4) quedan para la Parte~2.
 
 \begin{table}[!t]
 \caption{Detección del obstáculo, 540 imágenes (270 con obstáculo)}\label{tab:obs}
@@ -195,7 +195,7 @@ $h$ (m) & $\theta$ (°) & HFOV & $x_{min}$ (m) & Ancho inf. (m) & 2 líneas desd
 \input{tablas/banco_obstaculo.tex}
 \end{table}
 
-\textbf{Control:} un controlador proporcional deja error estacionario en curvas; el control por estados no es suave. Se elige un \emph{PID} con derivada filtrada y anti-windup, que es simple de ajustar y se valida en lazo cerrado. \textbf{Rebase:} una secuencia temporal es frágil ante cambios de velocidad (la guía la desaconseja) y la planeación visual es costosa. Se elige una \emph{máquina de estados} con transiciones visuales. \textbf{Procesamiento:} con una laptop externa habría latencia de Wi-Fi; un Jetson cuesta unas tres veces más. Se elige una \emph{Raspberry Pi~4}: el pipeline completo toma 1,5~ms en la CPU de pruebas, lo que deja margen amplio en ARM (debe medirse, RNF-06).
+\textbf{Control:} un controlador proporcional deja error estacionario en curvas; el control por estados no es suave. Se elige un \emph{PID} con derivada filtrada y anti-windup, que es simple de ajustar y se valida en lazo cerrado. \textbf{Rebase:} una secuencia temporal es frágil ante cambios de velocidad (la guía la desaconseja) y la planeación visual es costosa. Se elige una \emph{máquina de estados} con transiciones visuales. \textbf{Procesamiento:} con una laptop externa habría latencia de Wi-Fi; un Jetson cuesta unas tres veces más. Se elige una \emph{Raspberry Pi~4}: el pipeline completo (líneas y obstáculo) toma 1,7~ms en la CPU de pruebas, lo que deja margen amplio en ARM (debe medirse, RNF-06).
 
 %=====================================================================
 \section{Arquitectura}
@@ -348,7 +348,7 @@ P8 Pérdida & RF-11 & tapar cámara 1~s & 5 & recupera & 5/5 & S,F\\\bottomrule
 \end{tabular}}
 \end{table}
 
-\textbf{Resultados en lazo cerrado sin Gazebo} (Tabla~\ref{tab:lazo}, Fig.~\ref{fig:tray}). Antes de Gazebo, los mismos módulos se encadenaron con un modelo uniciclo: un cuadro de latencia, respuesta de primer orden de 0,1~s y la cámara sintética a 30~Hz, una vuelta completa por corrida. En las 30 corridas el error medio en SEGUIR fue de 2,03 a 2,42~cm (3,4 a 4,0~\% del ancho, RNF-02 cumplido), sin salidas de pista. La detección fue del 100~\% y los 25 rebases fueron exitosos, sin colisiones. El error máximo (19,5~cm) corresponde al desplazamiento \emph{intencional} del rebase. El procesamiento fue de 1,7~ms por cuadro (percentil 95: 2,1~ms).
+\textbf{Resultados en lazo cerrado sin Gazebo} (Tabla~\ref{tab:lazo}, Fig.~\ref{fig:tray}). Antes de Gazebo, los mismos módulos se encadenaron con un modelo uniciclo: un cuadro de latencia, respuesta de primer orden de 0,1~s y la cámara sintética a 30~Hz, una vuelta completa por corrida. Las corridas reproducen el mundo de Gazebo: arranque en ($-$1,2;~$-$1,0) y obstáculo en (0,8;~$-$1,0). En las 30 corridas el error medio en SEGUIR fue de 1,97 a 2,56~cm (3,3 a 4,3~\% del ancho, RNF-02 cumplido), sin salidas de pista. La detección fue del 100~\% y los 25 rebases fueron exitosos, sin colisiones. El error máximo (hasta 19,8~cm) corresponde al desplazamiento \emph{intencional} del rebase. El procesamiento fue de 2,1~ms por cuadro en promedio (percentil 95 $\leq$3,3~ms).
 
 \begin{table}[!t]
 \caption{Lazo cerrado sin Gazebo (cinemática ideal), media de 5 corridas}\label{tab:lazo}
@@ -362,14 +362,14 @@ P8 Pérdida & RF-11 & tapar cámara 1~s & 5 & recupera & 5/5 & S,F\\\bottomrule
 \caption{Trayectoria real del robot en la recta inferior del escenario E2 (lazo cerrado sin Gazebo), coloreada por estado de la FSM.}\label{fig:tray}
 \end{figure}
 
-\textbf{Validación en Gazebo.} El nodo \texttt{metricas} y \texttt{analizar\_corridas.py} ya generan, a partir de \texttt{/verdad/odometria}, las mismas métricas y la misma tabla que la Tabla~\ref{tab:lazo}, por lo que las corridas E1--E6 en el mundo del entorno base se ejecutan sin cambiar código. En esta entrega esas corridas \emph{no pudieron realizarse} porque el equipo no contó con el archivo del entorno base (\texttt{robot-vision-entorno.zip}), que contiene el mundo de Gazebo, el modelo del vehículo y la cámara virtual; por eso los resultados reportados provienen de la simulación de lazo cerrado propia, que encadena los mismos módulos que los nodos ROS~2. Se declara como limitación (Sección~15) y es el primer paso antes de construir el prototipo.
+\textbf{Validación en Gazebo.} El nodo \texttt{metricas} y \texttt{analizar\_corridas.py} ya generan, a partir de \texttt{/verdad/odometria}, las mismas métricas y la misma tabla que la Tabla~\ref{tab:lazo}, por lo que las corridas E1--E6 en el mundo del entorno base se ejecutan sin cambiar código. El equipo obtuvo el entorno base (\texttt{robot-vision-entorno.zip}) al final del plazo. Se integró al repositorio: la cámara del diseño quedó en \texttt{model.sdf}, la geometría de las pruebas se igualó a la del mundo (líneas de 2,5~cm, fondo negro, obstáculo en (0,8;~$-$1,0) y arranque en ($-$1,2;~$-$1,0)), y \texttt{robot\_vision.launch.py} arranca la simulación y los nodos con \texttt{escenario:=E\textit{n}} y \texttt{mundo:=}. Sin embargo, las corridas E1--E6 \emph{no alcanzaron a ejecutarse} en Gazebo antes de la entrega; por eso los resultados reportados provienen de la simulación de lazo cerrado propia, que encadena los mismos módulos que los nodos ROS~2. Se declara como limitación (Sección~15) y es el primer paso antes de construir el prototipo.
 
 %=====================================================================
 \section{Conclusiones de diseño}
-Se seleccionó un pipeline clásico: umbral adaptativo, proyección al suelo con ajuste por línea, HSV para el obstáculo, PID y máquina de estados. Es la combinación que cumplió todos los criterios con datos propios a un costo de cómputo de unos 1,5~ms por cuadro, compatible con una Raspberry Pi~4. Las alternativas con mejor desempeño aparente en una condición (top-hat con luz normal) fallaron en otras, lo que confirma la recomendación de no calibrar con una sola imagen.
+Se seleccionó un pipeline clásico: umbral adaptativo, proyección al suelo con ajuste por línea, HSV para el obstáculo, PID y máquina de estados. Es la combinación que cumplió todos los criterios con datos propios a un costo de cómputo de unos 2~ms por cuadro, compatible con una Raspberry Pi~4. Con el piso negro de la simulación varias técnicas empatan; la diferencia aparece al cambiar el piso o la luz, lo que confirma la recomendación de no calibrar con una sola imagen ni con un solo escenario.
 
 \textbf{Limitaciones conocidas.}
-(i) \emph{Validación en Gazebo pendiente}: no se dispuso del entorno base (\texttt{robot-vision-entorno.zip}), por lo que los resultados provienen de la simulación propia; falta medir FPS, error y rebase en el mundo Gazebo del entorno base con el protocolo de la Sección~14. (ii) \emph{Brecha simulación–realidad}: la cámara sintética y la de Gazebo son ideales (sin desenfoque por movimiento, distorsión de lente ni balance de blancos automático), y la cinemática offline no modela deslizamiento.
+(i) \emph{Validación en Gazebo pendiente}: el entorno base llegó al final del plazo y, aunque está integrado, los resultados provienen de la simulación propia; falta medir FPS, error y rebase en el mundo Gazebo del entorno base con el protocolo de la Sección~14. (ii) \emph{Brecha simulación–realidad}: la cámara sintética y la de Gazebo son ideales (sin desenfoque por movimiento, distorsión de lente ni balance de blancos automático), y la cinemática offline no modela deslizamiento.
 (iii) El avance en PASAR se estima con la velocidad comandada a partir de la última distancia medida. No es un temporizador, pero acumula error si las ruedas patinan.
 (iv) El eje promedia ambas líneas; con una sola visible depende del ancho de 60~cm supuesto.
 (v) S3 y S5: otro objeto rojo o un piso blanco romperían la segmentación.
@@ -408,10 +408,10 @@ Unidades 3 y 4 $\to$ evaluar HOG o plantillas para el obstáculo y Hough para la
 \toprule
 Problema / necesidad & Req. & Decisión de diseño & Componente / módulo & Prueba & Métrica & Resultado offline & Gazebo\\\midrule
 Ver el entorno & RF-01 & Suscripción \texttt{sensor\_data}, 320$\times$240 & \texttt{percepcion\_node} & P7 & mensajes/s & 30/s (cámara) & plan.\\
-Encontrar las líneas & RF-02 & Umbral adaptativo + apertura & \texttt{lane\_detector} & Banco, P5 & \% válida & 100~\% (540 img.) & plan.\\
-Posición en la pista & RF-03 & Proyección al suelo, ajuste por línea & \texttt{camera\_model}, \texttt{lane\_detector} & P1 & error vs. verdad & 0,74~cm a 0,45~m & plan.\\
+Encontrar las líneas & RF-02 & Umbral adaptativo + apertura & \texttt{lane\_detector} & Banco, P5 & \% válida & 100~\% (2$\times$540 img.) & plan.\\
+Posición en la pista & RF-03 & Proyección al suelo, ajuste por línea & \texttt{camera\_model}, \texttt{lane\_detector} & P1 & error vs. verdad & 0,63~cm a 0,45~m & plan.\\
 Error en metros & RF-04 & $e=y_c(0{,}45)$ & \texttt{lane\_detector} & pytest & error & $<$1,5~cm (pruebas) & --\\
-Corregir dirección & RF-05 & PID con derivada filtrada & \texttt{pid}, \texttt{control\_node} & P1, P2 & $\bar e$, salidas & 2,07~cm; 0 & plan.\\
+Corregir dirección & RF-05 & PID con derivada filtrada & \texttt{pid}, \texttt{control\_node} & P1, P2 & $\bar e$, salidas & 1,97~cm; 0 & plan.\\
 Ver el obstáculo & RF-06 & HSV + morfología + contorno & \texttt{obstacle\_detector} & P3 & \% detección & 100~\% & plan.\\
 Decidir el rebase & RF-07 & Confirmación de 3 cuadros, $d\leq0{,}7$~m & \texttt{fsm\_rebase} & P4, pytest & distancia inicio & $\approx$0,70~m & plan.\\
 Rebasar sin salir & RF-08 & Offset limitado a $\pm$20~cm, lado libre & \texttt{fsm\_rebase} & P4 & salidas, colisión & 0; 0 (25 rebases) & plan.\\
@@ -419,12 +419,12 @@ Reidentificar & RF-09 & Pista válida para salir de PASAR & \texttt{fsm\_rebase}
 Reincorporarse & RF-10 & Condición visual $|$offset$|<$3~cm, 5 cuadros & \texttt{fsm\_rebase} & P4 & \% éxito & 25/25 & plan.\\
 Pérdida de pista & RF-11 & Estado PERDIDA & \texttt{fsm\_rebase} & P8, pytest & recupera & pytest OK & plan.\\
 Seguridad & RF-12 & Watchdog de 0,5~s & \texttt{control\_node} & P8 & $v$ = 0 & -- & plan.\\
-Tiempo real & RNF-01 & Resolución reducida, ROI & pipeline & P7 & FPS & 650 FPS de proceso (1,5~ms) & plan.\\
-Precisión & RNF-02 & Anticipación 0,45~m, $K_p$ ajustado & \texttt{pid} & P1, P2 & \% ancho & 3,4--4,0~\% & plan.\\
+Tiempo real & RNF-01 & Resolución reducida, ROI & pipeline & P7 & FPS & 30/s; 2,1~ms por cuadro & plan.\\
+Precisión & RNF-02 & Anticipación 0,45~m, $K_p$ ajustado & \texttt{pid} & P1, P2 & \% ancho & 3,3--4,3~\% & plan.\\
 Detección & RNF-03 & Suavizado previo a HSV & \texttt{obstacle\_detector} & P3 & \% & 100~\% & plan.\\
 Mantenibilidad & RNF-04 & Módulos sin ROS + 3 nodos & paquetes & pytest & pruebas & 15/15 pasan & --\\
 Ajuste sin código & RNF-05 & YAML generado del código & \texttt{config/*.yaml} & revisión & parámetros & 100~\% en YAML & --\\
-Plataforma & RNF-06 & Sin GPU, técnicas clásicas & pipeline & P7 en la Pi & ms/cuadro & 1,5~ms (x86) & Parte 2\\
+Plataforma & RNF-06 & Sin GPU, técnicas clásicas & pipeline & P7 en la Pi & ms/cuadro & 2,1~ms (x86) & Parte 2\\
 Autonomía & RNF-07 & 2$\times$18650 2,6~Ah & energía & físico & min & estimado $\geq$30 & Parte 2\\
 Evidencia & RNF-08 & Nodo \texttt{metricas} + analizador & \texttt{metricas\_node} & todas & CSV & 30 CSV & plan.\\
 \bottomrule
@@ -461,15 +461,15 @@ Evidencia & RNF-08 & Nodo \texttt{metricas} + analizador & \texttt{metricas\_nod
 \begin{itemize}
 \item Repositorio: \url{https://github.com/Gualoto7/robot-vision} (pruebas automáticas con GitHub Actions en cada commit). Videos de la simulación de lazo cerrado (uno por escenario): \url{https://github.com/Gualoto7/robot-vision/tree/main/resultados/lazo_cerrado}.
 \item Pruebas unitarias: \texttt{python3 -m pytest -q ros2\_ws/src} $\to$ 15 pruebas aprobadas.
-\item Banco sintético: \texttt{resultados/banco\_lineas.csv}, \texttt{banco\_obstaculo.csv}, \texttt{resumen\_banco.json} (540 imágenes $\times$ 5 métodos de líneas y 540 $\times$ 3 de obstáculo = 4320 evaluaciones, semilla 7).
+\item Banco sintético: \texttt{resultados/banco\_lineas.csv}, \texttt{banco\_obstaculo.csv}, \texttt{resumen\_banco.json} (piso negro, geometría del entorno base: 540 imágenes $\times$ 5 métodos de líneas y 540 $\times$ 3 de obstáculo, semilla 7) y \texttt{resumen\_banco\_piso\_gris.json} (prueba de estrés).
 \item Lazo cerrado sin Gazebo: 30 CSV en \texttt{resultados/lazo\_cerrado/}, un video MP4 por escenario y \texttt{lazo\_cerrado\_resumen.csv}.
-\item Gazebo: corridas no realizadas porque el equipo no contó con \texttt{robot-vision-entorno.zip}; al obtenerlo, los CSV se guardarán en \texttt{resultados/gazebo/} con el mismo formato y se completará la Tabla de resultados con \texttt{analizar\_corridas.py}.
+\item Gazebo: entorno base integrado en el repositorio (\texttt{rv-recuperar} lo compila en el laboratorio o en WSL2); las corridas no alcanzaron a ejecutarse. El nodo \texttt{metricas} guardará los CSV en \texttt{/rv/resultados/gazebo/} y \texttt{analizar\_corridas.py --prefijo gazebo} generará la tabla.
 \end{itemize}
 
 \section{Cambios incorporados en cada hito}
 \begin{itemize}
 \item \textbf{Hitos 1 y 2:} el equipo desarrolló las secciones 1--10 y la entrega consolidada en el mismo periodo de cierre, sin entregas intermedias; por tanto no se recibió retroalimentación formativa que incorporar. Las secciones 1--5 y 6--10 se revisaron internamente contra la guía, la plantilla y la rúbrica antes de la consolidación.
-\item \textbf{Hito 3 (cambios internos documentados):} (1) el eje en curvas pasó del promedio en $y$ al desplazamiento por la normal (error en curvas de 3,1 a 1,1~cm); (2) se añadió un suavizado previo a HSV, con el que la detección con poca luz y ruido pasó del 89 al 100~\%; (3) la segmentación seleccionada pasó de top-hat a umbral adaptativo por la luz alta; (4) el margen lateral del rebase subió de 3 a 5~cm tras observar 1~cm de holgura.
+\item \textbf{Hito 3 (cambios internos documentados):} (1) el eje en curvas pasó del promedio en $y$ al desplazamiento por la normal (error en curvas de 3,1 a 1,1~cm); (2) se añadió un suavizado previo a HSV, con el que la detección con poca luz y ruido pasó del 89 al 100~\%; (3) la segmentación seleccionada pasó de top-hat a umbral adaptativo por la luz alta; (4) el margen lateral del rebase subió de 3 a 5~cm tras observar 1~cm de holgura; (5) al recibir el entorno base se cambió la cámara genérica (15~cm, 30°, 60°) por la del diseño en \texttt{model.sdf}, se igualaron las pruebas a la pista real (líneas de 2,5~cm, fondo negro, obstáculo en $x=0{,}8$~m) y se repitieron el banco y las 30 corridas.
 \end{itemize}
 
 \section{Declaración de aporte individual}

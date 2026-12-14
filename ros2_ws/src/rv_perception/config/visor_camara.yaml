@@ -1,0 +1,6 @@
+# Parámetros del nodo de ejemplo visor_camara
+visor_camara:
+  ros__parameters:
+    topico_camara: /camera/image_raw
+    topico_depuracion: /percepcion/depuracion
+    periodo_informe: 1.0

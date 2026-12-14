@@ -44,15 +44,16 @@ COLUMNAS = ["t", "x", "y", "yaw", "estado", "valida", "y_centro", "offset_est",
 ESCENARIOS = {
     # nombre: (iluminación, ruido, sombra, obstáculo (s, lateral) o None)
     "E1_normal_sin_obst": ("normal", 0.0, False, None),
-    "E2_normal_obst_recta": ("normal", 0.0, False, (1.5, 0.0)),
-    "E3_normal_obst_lateral": ("normal", 0.0, False, (1.5, 0.08)),
-    "E4_baja_ruido_obst": ("baja", 10.0, True, (1.5, 0.0)),
-    "E5_alta_obst": ("alta", 0.0, False, (1.5, -0.08)),
-    "E6_normal_ruido25_obst": ("normal", 25.0, False, (1.5, 0.0)),
+    # s = 2.3 m es el obstáculo del mundo de Gazebo, en (0,8; −1,0)
+    "E2_normal_obst_recta": ("normal", 0.0, False, (2.3, 0.0)),
+    "E3_normal_obst_lateral": ("normal", 0.0, False, (2.3, 0.08)),
+    "E4_baja_ruido_obst": ("baja", 10.0, True, (2.3, 0.0)),
+    "E5_alta_obst": ("alta", 0.0, False, (2.3, -0.08)),
+    "E6_normal_ruido25_obst": ("normal", 25.0, False, (2.3, 0.0)),
 }
 
 
-def correr(nombre, ilum, ruido, sombra, obst_s, semilla, salida: Path, video=None):
+def correr(nombre, ilum, ruido, sombra, obst_s, semilla, salida: Path, video=None, cuadro_cb=None):
     rng = np.random.default_rng(semilla)
     cam = CameraModel()
     dp = DetectorPista(cam)
@@ -65,7 +66,8 @@ def correr(nombre, ilum, ruido, sombra, obst_s, semilla, salida: Path, video=Non
         s_o, lat = obst_s
         xo, yo, rumbo = eje(s_o)
         obst = (xo - lat * math.sin(rumbo), yo + lat * math.cos(rumbo), 0.10)
-    x, y, th = pose_robot(-0.6, rng.uniform(-0.05, 0.05), rng.uniform(-0.1, 0.1))
+    # arranque del mundo de Gazebo: (−1,2; −1,0) mirando a +x  ->  s = 0,3 m
+    x, y, th = pose_robot(0.3, rng.uniform(-0.05, 0.05), rng.uniform(-0.1, 0.1))
     v = w = 0.0
     cmd = (0.0, 0.0)
     dt = 1.0 / FPS_CAMARA
@@ -93,6 +95,8 @@ def correr(nombre, ilum, ruido, sombra, obst_s, semilla, salida: Path, video=Non
         t_proc = (time.perf_counter() - t0) * 1000
         filas.append([t, x, y, th, sal.estado, int(rp.valida), rp.y_centro_m, rp.offset_robot_m,
                       int(ro.detectado), ro.distancia_m, t_proc, cmd[0], cmd[1]])
+        if cuadro_cb is not None:
+            cuadro_cb(img, rp, ro, sal.estado, (x, y, th), obst, cam)
         if video is not None:
             video.write(cv2.resize(_anotar(img, rp, ro, sal.estado, cam), (640, 480)))
         # aplica el comando del cuadro anterior (latencia de un cuadro)

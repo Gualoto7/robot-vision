@@ -1,0 +1,37 @@
+# Puente Gazebo ↔ ROS2 (ros_gz_bridge) del mundo pista_ovalada con el vehículo «rv».
+# GZ_TO_ROS: del simulador a ROS2 · ROS_TO_GZ: de ROS2 al simulador.
+- ros_topic_name: "/clock"
+  gz_topic_name: "/clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  gz_type_name: "ignition.msgs.Clock"
+  direction: GZ_TO_ROS
+- ros_topic_name: "/camera/image_raw"          # cámara del vehículo (único sensor de navegación)
+  gz_topic_name: "/camera"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "ignition.msgs.Image"
+  direction: GZ_TO_ROS
+- ros_topic_name: "/cmd_vel"                   # órdenes de velocidad al vehículo
+  gz_topic_name: "/cmd_vel"
+  ros_type_name: "geometry_msgs/msg/Twist"
+  gz_type_name: "ignition.msgs.Twist"
+  direction: ROS_TO_GZ
+- ros_topic_name: "/odom"                      # odometría de las ruedas (la que tendría el robot real)
+  gz_topic_name: "/odom"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "ignition.msgs.Odometry"
+  direction: GZ_TO_ROS
+- ros_topic_name: "/verdad/odometria"          # pose real del simulador: SOLO para métricas, nunca para navegar
+  gz_topic_name: "/model/rv/odometry"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "ignition.msgs.Odometry"
+  direction: GZ_TO_ROS
+- ros_topic_name: "/joint_states"
+  gz_topic_name: "/world/pista_ovalada/model/rv/joint_state"
+  ros_type_name: "sensor_msgs/msg/JointState"
+  gz_type_name: "ignition.msgs.Model"
+  direction: GZ_TO_ROS
+- ros_topic_name: "/camara_cenital/image_raw"  # vista cenital para evidencias (no la usa el vehículo)
+  gz_topic_name: "/camara_cenital"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "ignition.msgs.Image"
+  direction: GZ_TO_ROS

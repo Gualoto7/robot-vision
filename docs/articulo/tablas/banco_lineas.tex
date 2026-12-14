@@ -1,13 +1,14 @@
 \begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
-Método & Válida & EMA & \multicolumn{3}{c}{Error $\le$3\,cm (\%)} & Global & t \\
-\cmidrule(lr){4-6}
- & (\%) & (cm) & Baja & Normal & Alta & (\%) & (ms) \\
+& \multicolumn{3}{c}{Piso negro (entorno base)} & \multicolumn{3}{c}{Piso gris (estrés)} & \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Método & Válida & EMA & $\le$3\,cm & Válida & EMA & Válida & t \\
+ & (\%) & (cm) & (\%) & (\%) & (cm) & alta (\%) & (ms) \\
 \midrule
-Umbral fijo & 59{,}3 & 2{,}07 & 0{,}0 & 83{,}9 & 51{,}7 & 45{,}2 & 0{,}68 \\
-Otsu & 81{,}3 & 5{,}34 & 35{,}6 & 30{,}6 & 33{,}9 & 33{,}3 & 1{,}00 \\
-CLAHE + Otsu & 84{,}6 & 5{,}82 & 37{,}2 & 35{,}6 & 33{,}9 & 35{,}6 & 1{,}24 \\
-Top-hat + Otsu & 89{,}3 & 0{,}70 & 94{,}4 & 98{,}9 & 61{,}1 & 84{,}8 & 1{,}17 \\
-Umbral adaptativo & 100{,}0 & 0{,}74 & 95{,}0 & 98{,}9 & 92{,}8 & 95{,}6 & 1{,}15 \\
+Umbral fijo & 60{,}2 & 0{,}75 & 56{,}1 & 59{,}3 & 2{,}07 & 86{,}1 & 0{,}84 \\
+Otsu & 100{,}0 & 0{,}62 & 97{,}0 & 81{,}3 & 5{,}34 & 80{,}6 & 1{,}46 \\
+CLAHE + Otsu & 100{,}0 & 0{,}54 & 97{,}2 & 84{,}6 & 5{,}82 & 81{,}1 & 1{,}58 \\
+Top-hat + Otsu & 100{,}0 & 0{,}62 & 97{,}0 & 89{,}3 & 0{,}70 & 67{,}8 & 1{,}52 \\
+Umbral adaptativo & 100{,}0 & 0{,}63 & 96{,}9 & 100{,}0 & 0{,}74 & 100{,}0 & 1{,}48 \\
 \bottomrule
 \end{tabular}

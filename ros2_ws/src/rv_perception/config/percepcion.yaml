@@ -28,8 +28,8 @@ percepcion:
       apertura_k: 3
       n_filas: 14
       x_lejos_m: 0.85
-      ancho_pista_m: 0.6
-      ancho_linea_m: 0.03
+      ancho_pista_m: 0.575
+      ancho_linea_m: 0.025
       tol_ancho: 0.25
       ancho_linea_max_m: 0.09
       salto_max_m: 0.22

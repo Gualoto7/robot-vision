@@ -1,0 +1,10 @@
+# Generado por scripts/generar_pista.py: medidas de la pista (REFERENCIA, a ajustar a la pista física)
+pista:
+  ancho_entre_lineas: 0.6     # m, entre los centros de las líneas
+  ancho_linea: 0.025            # m
+  radio_eje: 1.0              # m, radio del eje del carril en las curvas
+  longitud_recta: 3.0         # m
+  extension: [8.8000, 5.8000]   # m, tamaño del plano texturizado (x, y)
+  resolucion_textura: 250       # píxeles por metro
+  # Eje: rectas en y = ±radio_eje para |x| <= longitud_recta/2; semicircunferencias centradas en (±longitud_recta/2, 0).
+  # Distancia con signo al eje: hypot(x - clip(x, -L/2, L/2), y) - radio_eje (positiva hacia fuera).

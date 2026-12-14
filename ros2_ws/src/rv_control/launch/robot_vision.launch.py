@@ -1,9 +1,11 @@
-"""Lanza la solución del equipo: percepción + decisión + control (+ métricas).
+"""Lanza la simulación del entorno base y la solución del equipo:
+percepción + decisión + control (+ métricas).
 
-Uso (con la simulación del entorno base ya corriendo en otra terminal):
-  ros2 launch rv_control robot_vision.launch.py escenario:=E2 metricas:=true
-O todo junto:
-  ros2 launch rv_control robot_vision.launch.py con_simulacion:=true gui:=true
+Uso:
+  ros2 launch rv_control robot_vision.launch.py escenario:=E2                 # todo, sin interfaz
+  ros2 launch rv_control robot_vision.launch.py escenario:=E2 gui:=true       # con Gazebo visible
+  ros2 launch rv_control robot_vision.launch.py escenario:=E4 mundo:=pista_ovalada_luz_baja.sdf
+  ros2 launch rv_control robot_vision.launch.py con_simulacion:=false         # si la simulación ya corre aparte
 """
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
@@ -20,15 +22,18 @@ def generate_launch_description():
     cfg_ctl = PathJoinSubstitution([FindPackageShare("rv_control"), "config", "control.yaml"])
     return LaunchDescription([
         DeclareLaunchArgument("use_sim_time", default_value="true"),
-        DeclareLaunchArgument("con_simulacion", default_value="false",
+        DeclareLaunchArgument("con_simulacion", default_value="true",
                               description="incluye rv_gazebo/simulacion.launch.py del entorno base"),
-        DeclareLaunchArgument("gui", default_value="true"),
+        DeclareLaunchArgument("gui", default_value="false"),
+        DeclareLaunchArgument("mundo", default_value="pista_ovalada.sdf",
+                              description="pista_ovalada.sdf | pista_ovalada_luz_baja.sdf | pista_ovalada_luz_alta.sdf"),
         DeclareLaunchArgument("metricas", default_value="true"),
         DeclareLaunchArgument("escenario", default_value="E1"),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(PathJoinSubstitution(
                 [FindPackageShare("rv_gazebo"), "launch", "simulacion.launch.py"])),
-            launch_arguments={"gui": LaunchConfiguration("gui")}.items(),
+            launch_arguments={"gui": LaunchConfiguration("gui"),
+                              "mundo": LaunchConfiguration("mundo")}.items(),
             condition=IfCondition(LaunchConfiguration("con_simulacion"))),
         Node(package="rv_perception", executable="percepcion", name="percepcion", output="screen",
              parameters=[cfg_per, {"use_sim_time": sim_time}]),

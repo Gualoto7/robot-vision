@@ -49,19 +49,23 @@ def trayectoria():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     col = {"SEGUIR": "#257de0", "EVADIR": "#f47230", "PASAR": "#00b894", "RETORNAR": "#f2a600"}
+    import json
     ruta = RAIZ / "resultados/lazo_cerrado/E2_normal_obst_recta_r1.csv"
+    ob = json.loads(ruta.with_suffix(".json").read_text())["obstaculo"]
+    xo, yo = ob["x"], ob["y"]
     R = list(csv.DictReader(open(ruta)))
     X = np.array([float(r["x"]) for r in R]); Y = np.array([float(r["y"]) for r in R])
     E = [r["estado"] for r in R]
     fig, ax = plt.subplots(figsize=(3.5, 1.55), dpi=300)
-    xs = np.linspace(-1.4, 1.4, 50)
-    for d, ls in ((0.0, (0, (4, 3))), (0.315, "-"), (-0.315, "-")):
+    x0, x1 = xo - 1.6, min(xo + 1.2, 1.5)
+    xs = np.linspace(x0, x1, 50)
+    for d, ls in ((0.0, (0, (4, 3))), (0.30, "-"), (-0.30, "-")):
         ax.plot(xs, np.full_like(xs, -1 + d), color="#9c9c9c" if d == 0 else "#202020",
                 lw=0.6 if d == 0 else 1.2, ls=ls, zorder=1)
-    ax.add_patch(plt.Rectangle((-0.05, -1.05), 0.10, 0.10, color="#c0392b", zorder=3))
-    ax.annotate("obstáculo", (0.0, -1.06), (0.12, -1.25), fontsize=6, color="#202020",
+    ax.add_patch(plt.Rectangle((xo - 0.05, yo - 0.05), 0.10, 0.10, color="#c0392b", zorder=3))
+    ax.annotate("obstáculo", (xo, yo - 0.06), (xo + 0.12, -1.25), fontsize=6, color="#202020",
                 arrowprops=dict(arrowstyle="-", lw=0.5, color="#606060"))
-    m = (X > -1.4) & (X < 1.4) & (Y < -0.5)
+    m = (X > x0) & (X < x1) & (Y < -0.5)
     idx = np.where(m)[0]
     ini = idx[0]
     for i in range(idx[0] + 1, idx[-1] + 2):
@@ -72,7 +76,7 @@ def trayectoria():
             ax.text(xm, ym + (0.07 if E[ini] != "SEGUIR" else -0.11) if ini != idx[0] else ym - 0.11,
                     E[ini], fontsize=5.5, ha="center", color="#202020", zorder=5)
             ini = i
-    ax.set_xlim(-1.4, 1.4); ax.set_ylim(-1.38, -0.62)
+    ax.set_xlim(x0, x1); ax.set_ylim(-1.38, -0.62)
     ax.set_aspect("equal")
     ax.set_xlabel("x (m)", fontsize=6); ax.set_ylabel("y (m)", fontsize=6)
     ax.tick_params(labelsize=5.5, length=2, color="#9c9c9c")

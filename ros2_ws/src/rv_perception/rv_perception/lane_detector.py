@@ -45,8 +45,8 @@ class ParamsPista:
     apertura_k: int = 3
     n_filas: int = 14
     x_lejos_m: float = 0.85        # fila superior de la ROI (distancia en el suelo)
-    ancho_pista_m: float = 0.60    # distancia entre líneas (bordes interiores)
-    ancho_linea_m: float = 0.03
+    ancho_pista_m: float = 0.575   # entre bordes interiores (0,60 m entre centros − 0,025)
+    ancho_linea_m: float = 0.025   # ancho de la línea blanca (rv_gazebo/config/pista.yaml)
     tol_ancho: float = 0.25        # tolerancia relativa del emparejamiento
     ancho_linea_max_m: float = 0.09
     salto_max_m: float = 0.22      # máximo salto aceptado frente a la predicción

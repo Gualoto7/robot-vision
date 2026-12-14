@@ -4,10 +4,9 @@ Sirve para probar y comparar el pipeline SIN Gazebo, con verdad de terreno
 exacta (posición lateral y orientación del robot respecto del eje de la pista).
 Usa el mismo modelo de cámara que el nodo de percepción.
 
-Pista de referencia de la guía: rectas de 3 m, curvas de 1 m de radio (eje),
-60 cm entre líneas. Se modela como un «estadio» recorrido en sentido antihorario.
-Las suposiciones (color del piso exterior, ancho de línea) se declaran en el
-documento y deben contrastarse con el mundo de Gazebo del entorno base.
+Misma pista que el entorno base (rv_gazebo/config/pista.yaml): rectas de 3 m, curvas
+de 1 m de radio en el eje, líneas de 2,5 cm con 60 cm entre centros, fondo negro en todo
+el plano y cielo gris (0,7) por encima del horizonte. Se recorre en sentido antihorario.
 """
 from __future__ import annotations
 
@@ -24,9 +23,9 @@ from rv_perception.camera_model import CameraModel  # noqa: E402
 
 L_RECTA = 3.0
 R_EJE = 1.0
-ANCHO = 0.60
-LINEA = 0.03
-NEGRO, BLANCO, PISO, PARED = 14, 235, 110, 70
+ANCHO = 0.575          # entre bordes interiores de las líneas
+LINEA = 0.025
+NEGRO, BLANCO, PISO, PARED = 10, 235, 10, 178   # el piso fuera de la pista también es negro
 
 
 @dataclass

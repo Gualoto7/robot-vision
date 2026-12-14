@@ -1,0 +1,8 @@
+# Parámetros del nodo de ejemplo avance_constante
+avance_constante:
+  ros__parameters:
+    topico_cmd_vel: /cmd_vel
+    lineal: 0.15
+    angular: 0.0
+    duracion: 3.0
+    frecuencia: 20.0

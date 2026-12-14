@@ -20,7 +20,7 @@ setup(
     tests_require=["pytest"],
     entry_points={
         "console_scripts": [
-            # Si el entorno base trae nodos de ejemplo (p. ej. visor_camara), conserve aquí sus líneas.
+            "visor_camara = rv_perception.visor_camara:main",   # ejemplo del entorno base
             "percepcion = rv_perception.percepcion_node:main",
         ],
     },

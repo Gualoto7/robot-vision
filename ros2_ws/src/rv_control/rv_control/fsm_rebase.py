@@ -25,8 +25,8 @@ class ParamsFSM:
     d_max_valida_m: float = 1.5       # descarta detecciones más lejanas
     n_confirmacion: int = 3           # cuadros consecutivos para confirmar el obstáculo
     n_sin_obstaculo: int = 4          # cuadros sin verlo para pasar a PASAR
-    semiancho_pista_m: float = 0.30
-    semiancho_robot_m: float = 0.09
+    semiancho_pista_m: float = 0.2875   # eje -> borde interior de la línea
+    semiancho_robot_m: float = 0.085    # vehículo de 16,5 cm de ancho total
     semiancho_obst_m: float = 0.05
     largo_obst_m: float = 0.10
     largo_robot_m: float = 0.20

@@ -85,7 +85,8 @@ def analizar(ruta: Path, cfg: dict, cam: CameraModel) -> dict:
                t_proc_p95_ms=float(np.percentile(tproc, 95)),
                deteccion_pct=float("nan"), rebase_ok=float("nan"), colision=0,
                pista_valida_pct=100 * float(np.mean([int(float(r["valida"])) for r in R])))
-    res["e_medio_pct"] = res["e_medio_cm"] / (100 * pista["ancho_m"]) * 100
+    # % del ancho de la pista entre centros de línea (60 cm), como en RNF-02
+    res["e_medio_pct"] = res["e_medio_cm"] / (100 * (pista["ancho_m"] + pista["ancho_linea_m"])) * 100
     if ob:
         # visibilidad real del obstáculo (borde cercano dentro de la imagen y 0,25–1,0 m)
         lado = ob["lado_m"]

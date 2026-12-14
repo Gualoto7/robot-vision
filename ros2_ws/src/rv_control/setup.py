@@ -21,7 +21,7 @@ setup(
     tests_require=["pytest"],
     entry_points={
         "console_scripts": [
-            # Si el entorno base trae nodos de ejemplo (p. ej. avance_constante), conserve aquí sus líneas.
+            "avance_constante = rv_control.avance_constante:main",   # ejemplo del entorno base
             "decision = rv_control.decision_node:main",
             "control = rv_control.control_node:main",
             "metricas = rv_control.metricas_node:main",

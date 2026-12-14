@@ -1,8 +1,11 @@
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+docker/salida/
 __pycache__/
 .pytest_cache/
-build/
-install/
-log/
+*.mcap
+*.db3
 docs/articulo/*.aux
 docs/articulo/*.log
 docs/articulo/*.out

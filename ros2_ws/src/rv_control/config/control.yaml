@@ -7,8 +7,8 @@ decision:
       d_max_valida_m: 1.5
       n_confirmacion: 3
       n_sin_obstaculo: 4
-      semiancho_pista_m: 0.3
-      semiancho_robot_m: 0.09
+      semiancho_pista_m: 0.2875
+      semiancho_robot_m: 0.085
       semiancho_obst_m: 0.05
       largo_obst_m: 0.1
       largo_robot_m: 0.2

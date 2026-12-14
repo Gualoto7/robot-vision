@@ -32,8 +32,10 @@ class NodoMetricas(Node):
         self.declare_parameter("archivo", "")
         archivo = self.get_parameter("archivo").value
         if not archivo:
-            os.makedirs("resultados/gazebo", exist_ok=True)
-            archivo = f"resultados/gazebo/{self.get_parameter('escenario').value}_{int(time.time())}.csv"
+            # en el entorno base la raíz del repositorio es /rv; si no, la carpeta actual
+            carpeta = "/rv/resultados/gazebo" if os.path.isdir("/rv") else "resultados/gazebo"
+            os.makedirs(carpeta, exist_ok=True)
+            archivo = f"{carpeta}/{self.get_parameter('escenario').value}_{time.strftime('%Y%m%d_%H%M%S')}.csv"
         self.f = open(archivo, "w", newline="")
         self.w = csv.writer(self.f)
         self.w.writerow(COLUMNAS)
