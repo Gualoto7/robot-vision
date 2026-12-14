@@ -142,7 +142,7 @@ def main():
         vw = cv2.VideoWriter(bruto, cv2.VideoWriter_fourcc(*"mp4v"), 30, (W, H))
         tarjeta(["Robot-Vision · Hito 3", "Vehículo guiado solo por cámara"], 4, vw,
                 ["Gualoto · Macas · Cantos — Visión por Computador, UPS",
-                 "Simulación de lazo cerrado propia (sin Gazebo) · video a 2x"])
+                 "Simulación de lazo cerrado propia con la pista del entorno base (sin Gazebo) · video a 2x"])
         escenas = [("E2_normal_obst_recta", "E2 · Iluminación normal, obstáculo en el eje"),
                    ("E3_normal_obst_lateral", "E3 · Obstáculo desplazado 8 cm"),
                    ("E4_baja_ruido_obst", "E4 · Iluminación baja + ruido + sombra"),
@@ -152,9 +152,9 @@ def main():
             escena(nombre, titulo, vw)
             print("escena lista:", nombre, flush=True)
         tarjeta(["Resultados (30 corridas)"], 6, vw,
-                ["Error medio de seguimiento: 3,4–4,0 % del ancho (requisito ≤ 5 %)",
+                ["Error medio de seguimiento: 3,3–4,3 % del ancho (requisito ≤ 5 %)",
                  "Detección del obstáculo: 100 %   ·   Rebases exitosos: 25/25",
-                 "Sin salidas de pista ni colisiones   ·   1,7 ms por cuadro",
+                 "Sin salidas de pista ni colisiones   ·   ≈ 2 ms por cuadro",
                  "github.com/Gualoto7/robot-vision"])
         vw.release()
         subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", bruto, "-c:v", "libx264",
