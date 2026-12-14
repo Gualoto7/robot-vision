@@ -13,6 +13,8 @@ sensor de navegación**: `/verdad/odometria` se usa solo en el nodo `metricas` p
 /verdad/odometria ─► [metricas] ─► resultados/gazebo/*.csv   (solo medición)
 ```
 
+**Video de evidencia:** https://youtu.be/Xv2Jn38mwrM
+
 ## Estructura
 
 Este repositorio es la carpeta completa del **entorno base** (`robot-vision-entorno`) con el trabajo del equipo encima, como pide la guía.
