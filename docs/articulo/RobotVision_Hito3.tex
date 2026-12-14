@@ -16,6 +16,7 @@
 \usepackage{cite}
 \usepackage{array}
 \usepackage{pdflscape}
+\usepackage{longtable}
 
 % Texto pendiente que el equipo DEBE completar antes de entregar (aparece en rojo).
 \newcommand{\pendiente}[1]{\textcolor{red}{\textbf{[PENDIENTE: #1]}}}
@@ -465,6 +466,9 @@ Evidencia & RNF-08 & Nodo \texttt{metricas} + analizador & \texttt{metricas\_nod
 \item Lazo cerrado sin Gazebo: 30 CSV en \texttt{resultados/lazo\_cerrado/}, un video MP4 por escenario y \texttt{lazo\_cerrado\_resumen.csv}.
 \item Gazebo: entorno base integrado en el repositorio (\texttt{rv-recuperar} lo compila en el laboratorio o en WSL2); las corridas no alcanzaron a ejecutarse. El nodo \texttt{metricas} guardará los CSV en \texttt{/rv/resultados/gazebo/} y \texttt{analizar\_corridas.py --prefijo gazebo} generará la tabla.
 \end{itemize}
+
+\noindent\textbf{Registro de pruebas por corrida} (lazo cerrado sin Gazebo, generado por \texttt{analizar\_corridas.py} a partir de los CSV de \texttt{resultados/lazo\_cerrado/}; verdad de terreno solo para medir):
+\input{tablas/registro_corridas.tex}
 
 \section{Cambios incorporados en cada hito}
 \begin{itemize}
