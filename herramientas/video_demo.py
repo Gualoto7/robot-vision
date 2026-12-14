@@ -31,10 +31,20 @@ FUENTE_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 ACELERACION = 2           # se guarda 1 de cada 2 cuadros: video a 2x
 
 
+def _fuente(negrita, tam):
+    """DejaVu en Linux; Arial en Windows; fuente por defecto si no hay ninguna."""
+    for nombre in ((FUENTE_B, "arialbd.ttf", "Arial Bold.ttf") if negrita else (FUENTE, "arial.ttf", "Arial.ttf")):
+        try:
+            return ImageFont.truetype(nombre, tam)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
 def texto(img, lineas, xy, tam=26, color=(255, 255, 255), negrita=False, centro=False):
     pil = Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
     d = ImageDraw.Draw(pil)
-    f = ImageFont.truetype(FUENTE_B if negrita else FUENTE, tam)
+    f = _fuente(negrita, tam)
     x, y = xy
     for ln in lineas if isinstance(lineas, list) else [lineas]:
         w = d.textlength(ln, font=f)

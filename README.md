@@ -78,6 +78,15 @@ python3 herramientas/analizar_corridas.py resultados/gazebo/*.csv --prefijo gaze
 genera `resultados/gazebo_resumen.csv` y `docs/articulo/tablas/gazebo.tex`. Si mueve el obstáculo, cree junto al CSV un
 `.json` con `{"obstaculo": {"x": .., "y": .., "lado_m": 0.1}}`.
 
+## Verlo funcionar sin Gazebo (cualquier PC: Windows, Linux o Mac)
+
+```bash
+pip install -r herramientas/requisitos.txt
+python herramientas/ver_en_vivo.py                      # E2: obstáculo en el eje
+python herramientas/ver_en_vivo.py E4_baja_ruido_obst   # poca luz + ruido
+```
+Abre una ventana con la cámara del robot (líneas, eje, obstáculo y estado) y el mapa de la pista. `q` para salir.
+
 ## Pruebas sin Gazebo (se pueden repetir en cualquier PC con Python 3, OpenCV y NumPy)
 
 ```bash
