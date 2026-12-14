@@ -459,7 +459,7 @@ Evidencia & RNF-08 & Nodo \texttt{metricas} + analizador & \texttt{metricas\_nod
 
 \section{Evidencias de simulación}
 \begin{itemize}
-\item Repositorio: \url{https://github.com/Gualoto7/robot-vision} (pruebas automáticas con GitHub Actions en cada commit). Videos de la simulación de lazo cerrado (uno por escenario): \url{https://github.com/Gualoto7/robot-vision/tree/main/resultados/lazo_cerrado}.
+\item Repositorio: \url{https://github.com/Gualoto7/robot-vision} (pruebas automáticas con GitHub Actions en cada commit). Video de evidencia (2:55, cámara del robot y mapa de la pista en E2, E3, E4 y E6): \url{https://github.com/Gualoto7/robot-vision/blob/main/resultados/video_evidencia.mp4}; videos por escenario en \texttt{resultados/lazo\_cerrado/}.
 \item Pruebas unitarias: \texttt{python3 -m pytest -q ros2\_ws/src} $\to$ 15 pruebas aprobadas.
 \item Banco sintético: \texttt{resultados/banco\_lineas.csv}, \texttt{banco\_obstaculo.csv}, \texttt{resumen\_banco.json} (piso negro, geometría del entorno base: 540 imágenes $\times$ 5 métodos de líneas y 540 $\times$ 3 de obstáculo, semilla 7) y \texttt{resumen\_banco\_piso\_gris.json} (prueba de estrés).
 \item Lazo cerrado sin Gazebo: 30 CSV en \texttt{resultados/lazo\_cerrado/}, un video MP4 por escenario y \texttt{lazo\_cerrado\_resumen.csv}.
